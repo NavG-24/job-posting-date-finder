@@ -27,3 +27,11 @@ If the site sends no date, the popup says so instead of guessing. **Check the we
 - Data the page loads for itself, when it clearly belongs to the job you opened
 
 It runs only when you click it, and collects nothing.
+
+## Tests
+
+`node --test test/unit.test.js` checks the date logic. `node test/e2e.js` runs the extension in Chromium and needs Playwright.
+
+## Author
+
+Made by [NavG-24](https://github.com/NavG-24), built with Claude.
