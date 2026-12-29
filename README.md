@@ -1,6 +1,6 @@
 # Job Posting Date Finder
 
-Shows when a job was posted, even when the career page hides the date.
+Shows when a job was posted, even when the career page hides the date. It also finds jobs that fit your resume and drafts the applications, which wait for your approval.
 
 ## Install (Chrome or Edge)
 
@@ -20,13 +20,29 @@ Open one job on a company's career site and click the icon.
 
 If the site sends no date, the popup says so instead of guessing. **Check the web archive** then gives the earliest saved copy of the page. That button sends the job's address to archive.org; Chrome asks you before the first use.
 
-## Where it looks
+## Find jobs and draft applications
+
+Click the icon, then **Find matching jobs**.
+
+1. **Resume and details**: add a resume (PDF, .docx or text). You can keep several and switch between them. Check the details it read.
+2. **Matches**: set roles, posting age, experience, places and remote, then press **Find jobs**. Tick the ones you like and press **Prepare applications**.
+3. **Applications**: each form opens in its own tab, filled in. Answer what's left, then press **Approve and submit** on the page. Nothing is submitted without that click.
+
+It leaves these for you: gender, race, veteran and disability questions, consent boxes, essays, passwords, and "not a robot" checks. On sites that need an account, such as Workday, sign in first and press **Fill this page** on each step.
+
+"Listed" is the day the job list first showed a job. When the application opens, the real posting date is checked and you're warned if it's older than your limit.
+
+Your resume, details and answers stay in your browser. They go to a company's site only when a draft is filled in there.
+
+Jobs come from the [SimplifyJobs](https://github.com/SimplifyJobs/New-Grad-Positions) lists and any Greenhouse, Lever or Ashby board you follow. PDF reading uses [PDF.js](https://github.com/mozilla/pdf.js) (Apache 2.0).
+
+## Where it looks for dates
 
 - The hiring system's public job data: Greenhouse, Lever, Ashby, SmartRecruiters, Workable, Workday, Oracle, Recruitee
 - The hidden job data most career pages include for Google
 - Data the page loads for itself, when it clearly belongs to the job you opened
 
-It runs only when you click it, and collects nothing.
+The date check runs only when you click it. Nothing is collected.
 
 ## Tests
 

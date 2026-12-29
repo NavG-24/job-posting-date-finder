@@ -1,0 +1,191 @@
+// Pure logic: reads facts out of resume text and ranks job listings against them. No DOM or chrome.* use.
+(function (root) {
+  // [name shown, pattern]. Short or ambiguous names (C, R, Go) need stricter patterns.
+  const SKILLS = [
+    ['Python'], ['Java', /\bjava\b(?!\s*script)/i], ['JavaScript', /\bjavascript\b|\bjs\b/i], ['TypeScript'], ['C++', /\bc\+\+/i], ['C', /(?:^|[\s,(/])C(?=[\s,)/;]|$)(?!\s*\+\+)/m],
+    ['C#', /\bc#/i], ['Go', /\bgolang\b|(?:^|[,(/]\s*)Go(?=\s*[,)/])/m], ['Rust'], ['Ruby'], ['Kotlin'], ['Swift', /\bSwift\b/], ['Scala', /\bscala\b/i], ['PHP'],
+    ['R', /(?:^|[,(/]\s*)R(?=\s*[,)/]|$)/m], ['MATLAB'], ['SQL', /\bsql\b/i], ['HTML/CSS', /\bhtml\b|\bcss\b/i], ['Verilog', /\b(?:system)?verilog\b/i], ['VHDL'],
+    ['React', /\breact(?:\.?js)?\b/i], ['Angular'], ['Vue', /\bvue(?:\.?js)?\b/i], ['Node.js', /\bnode(?:\.?js)\b/i], ['Flask'], ['Django'], ['FastAPI'], ['Spring', /\bspring boot\b/i], ['Streamlit'],
+    ['REST APIs', /\brest(?:ful)?\s+api|\bapis?\b/i], ['GraphQL'], ['AWS'], ['Azure'], ['GCP', /\bgcp\b|google cloud/i], ['Docker'], ['Kubernetes', /\bkubernetes\b|\bk8s\b/i], ['Terraform'], ['CI/CD', /\bci\s*\/\s*cd\b/i],
+    ['Linux'], ['Git', /\bgit\b/i], ['Agile'], ['Machine learning', /\bmachine learning\b|\bml\b/i], ['Deep learning', /\bdeep learning\b|\bneural net/i], ['PyTorch'], ['TensorFlow'], ['Computer vision', /\bcomputer[- ]vision\b/i],
+    ['LLMs', /\bllms?\b|large language model/i], ['NLP', /\bnlp\b|natural language processing/i], ['Artificial intelligence', /\bartificial intelligence\b|\bai\b/i], ['Pandas'], ['NumPy'], ['Statistics', /\bstatistic/i],
+    ['Spark', /\b(?:apache |py)spark\b/i], ['Snowflake'], ['Oracle', /\boracle\b/i], ['PostgreSQL', /\bpostgres/i], ['MongoDB'], ['Power BI'], ['Tableau'], ['Excel', /\bexcel\b(?!\s+(?:in|at))/i],
+    ['Embedded systems', /\bembedded\b/i], ['Firmware'], ['RTOS', /\b(?:free)?rtos\b/i], ['Microcontrollers', /\bmicrocontrollers?\b|\brp2350\b|\bstm32\b|\besp32\b|\barduino\b/i], ['SPI', /\bspi\b/i], ['I2C', /\bi2c\b/i], ['UART'],
+    ['FPGA', /\bfpgas?\b/i], ['Digital design', /\bdigital (?:logic )?design\b|\brtl\b/i], ['Circuits', /\bcircuits?\b/i], ['KiCad'], ['LTspice', /\blt\s?spice\b/i], ['PCB', /\bpcbs?\b/i], ['Signal processing', /\bdsp\b|signal processing/i],
+    ['CAD', /\bcad\b|solidworks/i], ['Data structures', /\bdata structures\b/i], ['Object-oriented programming', /\boop\b|object[- ]oriented/i], ['Jira'],
+  ].map(([name, re]) => ({ name, re: re || new RegExp(`\\b${name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\b`, 'i') }));
+
+  // What kind of role a title describes, and which resume skills support it
+  const FIELDS = [
+    { id: 'ml', label: 'AI and machine learning', title: /\b(?:machine learning|ml|ai|deep learning|computer vision|nlp|llm|applied scientist|perception|genai)\b/i,
+      skills: ['Python', 'Machine learning', 'Artificial intelligence', 'LLMs', 'Computer vision', 'PyTorch', 'TensorFlow', 'NLP', 'Deep learning', 'Statistics'] },
+    { id: 'embedded', label: 'Embedded and firmware', title: /\b(?:embedded|firmware|device driver|bsp|rtos)\b/i,
+      skills: ['C', 'C++', 'Embedded systems', 'Firmware', 'Microcontrollers', 'SPI', 'I2C', 'UART', 'RTOS'] },
+    { id: 'hardware', label: 'Hardware and chip design', title: /\b(?:hardware|fpga|asic|rtl|verification|silicon|soc|electrical|circuit|digital design|physical design|validation|signal processing|dsp)\b/i,
+      skills: ['Verilog', 'VHDL', 'Digital design', 'FPGA', 'Circuits', 'KiCad', 'LTspice', 'PCB', 'Signal processing'] },
+    { id: 'data', label: 'Data', title: /\b(?:data (?:scien\w+|analy\w+|engineer\w*|platform)|analytics|business intelligence|bi (?:developer|analyst|engineer))\b/i,
+      skills: ['SQL', 'Python', 'R', 'Power BI', 'Snowflake', 'Tableau', 'Pandas', 'Statistics', 'Spark'] },
+    { id: 'software', label: 'Software engineering', title: /\b(?:software|swe|sde|developer|programmer|full[- ]?stack|back[- ]?end|front[- ]?end|web|cloud|devops|site reliability|platform engineer|application engineer|python|java|c\+\+|mobile|ios|android)\b/i,
+      skills: ['Python', 'Java', 'C++', 'JavaScript', 'TypeScript', 'React', 'SQL', 'REST APIs', 'Git', 'Flask', 'Data structures', 'Object-oriented programming', 'Azure', 'AWS'] },
+    { id: 'product', label: 'Product and program', title: /\b(?:product manage\w*|program manage\w*|project manage\w*|product analyst|apm|tpm)\b/i, skills: ['Agile', 'Jira', 'Product management', 'Excel'] },
+    { id: 'quant', label: 'Quant and trading', title: /\b(?:quant\w*|trader|trading)\b/i, skills: ['Quantitative finance', 'Statistics', 'C++', 'R', 'PyTorch'] },
+  ];
+
+  const skillsIn = (text) => SKILLS.filter((s) => s.re.test(text || '')).map((s) => s.name);
+
+  function fieldStrength(skills) {
+    const have = new Set(skills);
+    return Object.fromEntries(FIELDS.map((f) => [f.id, Math.min(1, f.skills.filter((s) => have.has(s)).length / Math.min(5, f.skills.length))]));
+  }
+
+  const MONTHS = ['jan', 'feb', 'mar', 'apr', 'may', 'jun', 'jul', 'aug', 'sep', 'oct', 'nov', 'dec'];
+  // Best guesses to pre-fill the details form. The person checks them there before anything uses them.
+  function readResume(text) {
+    const t = String(text || ''), lines = t.split('\n').map((l) => l.trim()).filter(Boolean);
+    const one = (re, g = 0) => (t.match(re) || [])[g] || '';
+    const name = (lines[0] || '').split(/\s[|•]\s/)[0].trim();
+    const words = /^[\p{L}.'’ -]{3,60}$/u.test(name) ? name.split(/\s+/) : [];
+    const linkedin = one(/(?:www\.)?linkedin\.com\/in\/[\w%-]+/i), github = one(/github\.com\/[\w-]+/i);
+    // Graduation: the later date of the range in the education section
+    const edu = one(/\beducation\b[\s\S]{0,700}/i) || t;
+    const grad = [...edu.split(/\n\s*(?:professional |work )?experience\b/i)[0].matchAll(/\b(jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\.?\s+(20\d\d)\b/gi)]
+      .map((m) => `${m[2]}-${String(MONTHS.indexOf(m[1].toLowerCase()) + 1).padStart(2, '0')}`).sort().pop() || '';
+    const school = (edu.split('\n').map((l) => l.trim()).find((l) => /\b(?:university|college|institute|school)\b/i.test(l)) || '').split(/\s+[-–|,]\s*|-\s|,\s/)[0].trim();
+    const citizen = /\b(?:u\.?s\.?|united states)\s+citizen\b/i.test(t);
+    return {
+      firstName: words[0] || '', lastName: words.length > 1 ? words[words.length - 1] : '',
+      email: one(/[\w.+-]+@[\w-]+(?:\.[\w-]+)+/), phone: one(/(?:\+?\d{1,2}[\s.-]?)?\(?\d{3}\)?[\s.-]?\d{3}[\s.-]?\d{4}\b/).trim(),
+      city: one(/\b[A-Z][A-Za-z.]+(?: [A-Z][A-Za-z.]+){0,2}, [A-Z]{2}\b/),
+      linkedin: linkedin && `https://${linkedin.replace(/^www\./i, 'www.')}`, github: github && `https://${github}`, website: '',
+      school, degree: one(/\b(?:Bachelor|Master)(?:'s)?(?: of [A-Z][a-z]+)?|\bPh\.?D\b/), major: one(/\b(?:Bachelor|Master)[^\n]*?(?:\s[-–]\s|\bin\s|,\s)([A-Z][A-Za-z&]+(?: [A-Z&][A-Za-z]*){0,3})/, 1).trim(),
+      gpa: one(/\bGPA:?\s*([0-4]\.\d{1,2})/i, 1), graduation: grad,
+      // Only what the resume states. Anything else stays blank for the person to answer.
+      authorized: citizen ? 'Yes' : '', sponsorship: citizen ? 'No' : '',
+    };
+  }
+
+  const STATES = 'AL AK AZ AR CA CO CT DE FL GA HI ID IL IN IA KS KY LA ME MD MA MI MN MS MO MT NE NV NH NJ NM NY NC ND OH OK OR PA RI SC SD TN TX UT VT VA WA WV WI WY DC'.split(' ').join('|');
+  const STATE_NAMES = 'Alabama|Alaska|Arizona|Arkansas|California|Colorado|Connecticut|Delaware|Florida|Georgia|Hawaii|Idaho|Illinois|Indiana|Iowa|Kansas|Kentucky|Louisiana|Maine|Maryland|Massachusetts|Michigan|Minnesota|Mississippi|Missouri|Montana|Nebraska|Nevada|New Hampshire|New Jersey|New Mexico|New York|North Carolina|North Dakota|Ohio|Oklahoma|Oregon|Pennsylvania|Rhode Island|South Carolina|South Dakota|Tennessee|Texas|Utah|Vermont|Virginia|Washington|West Virginia|Wisconsin|Wyoming';
+  const US = new RegExp(`(?:^|[,\\s(-])(?:${STATES})(?=$|[\\s,;)-])|\\b(?:${STATE_NAMES}|United States|USA|NYC|SF|San Francisco|Los Angeles|Chicago|Boston|Seattle|Austin|Atlanta|Denver|San Diego|San Jose|Philadelphia|Dallas|Houston|Miami|Bay Area)\\b|\\bU\\.?S\\.?(?=$|[\\s,;)-])`);
+  const NON_US = /\b(?:canada|uk|united kingdom|england|ireland|india|germany|france|spain|poland|netherlands|israel|singapore|australia|japan|china|brazil|mexico(?<!new mexico)|costa rica|philippines)\b|,\s*(?:ON|BC|QC|AB|CAN)\b/i;
+  const inUS = (l) => US.test(l) && !NON_US.test(l);
+  // Years asked for: the lowest number the posting ties to experience ("2-4 years of experience" -> 2)
+  function yearsAsked(text) {
+    const found = [...String(text || '').matchAll(/\b(\d{1,2})\s*\+?\s*(?:(?:-|–|to)\s*\d{1,2}\s*\+?\s*)?(?:years?|yrs?)\b[^.;\n]{0,60}?\bexperience|\bexperience\b[^.;\n]{0,30}?\b(\d{1,2})\s*\+?\s*(?:years?|yrs?)\b/gi)].map((m) => +(m[1] || m[2])).filter((n) => n < 20);
+    return found.length ? Math.min(...found) : null;
+  }
+  const TOO_SENIOR = /\b(?:senior|sr\.?|staff|principal|lead|manager|director|head of|vp|architect|experienced|mid[- ]level)\b|\b(?:engineer|developer|analyst|scientist) (?:iii|iv|3|4)\b/i;
+  const ADVANCED = /\bph\.?\s?d\b|\bmasters?\b|\bmba\b|\bdoctoral\b|\bpost[- ]?doc/i;
+
+  // Returns null when the job clearly doesn't fit, else {score 0-100, reasons, field}
+  function score(job, me, now = Date.now()) {
+    const title = job.title || '', field = FIELDS.find((f) => f.title.test(title));
+    const wanted = (me.keywords || []).map((k) => k.trim().toLowerCase()).filter(Boolean);
+    const hit = wanted.find((k) => title.toLowerCase().includes(k));
+    if (!field && !hit) return null;
+    if (me.fields && me.fields.length && !hit && !me.fields.includes(field.id)) return null;
+    if (!hit && TOO_SENIOR.test(title) && !/\bproduct manager\b/i.test(title)) return null;
+    const advanced = /master|ph\.?d|doctor/i.test(me.degree || '');
+    if (!advanced && (ADVANCED.test(title) && !/\b(?:bs|bachelor)/i.test(title) || (job.degrees || []).length && !job.degrees.some((d) => /bachelor|associate/i.test(d)))) return null;
+    const years = title.match(/\b20[23]\d\b/g), gradYear = (me.graduation || '').slice(0, 4);
+    if (years && gradYear && !years.includes(gradYear)) return null;
+    const needs = me.sponsorship === 'Yes', rule = job.sponsorship || '';
+    if (needs && /does not offer|citizenship/i.test(rule)) return null;
+    // A real posting date beats the day a list first showed the job
+    const known = job.posted || job.created || job.listed;
+    if (me.maxDays && (!known || now - known > me.maxDays * 864e5)) return null;
+    let locs = job.locations || [];
+    if (me.usOnly) locs = locs.filter(inUS);
+    // "Remote in USA; United States" is a remote job, not an on-site one
+    if (me.noRemote && locs.some((l) => /\bremote\b/i.test(l))) locs = locs.filter((l) => !/^\s*(?:united states|usa?)\s*$/i.test(l));
+    if (me.noRemote) locs = locs.filter((l) => !/\bremote\b/i.test(l));
+    if ((me.usOnly || me.noRemote) && !locs.length) return null;
+    if (me.noRemote && /\bremote\b(?! sens)/i.test(title)) return null;
+    const asks = yearsAsked(job.description);
+    if (me.maxYears != null && asks != null && asks > me.maxYears) return null;
+    const remote = locs.some((l) => /remote/i.test(l));
+    const places = (me.places || []).map((p) => p.trim().toLowerCase()).filter(Boolean);
+    const near = locs.find((l) => places.some((p) => p === 'remote' ? /remote/i.test(l) : p.length === 2 ? new RegExp(`,\\s*${p}\\b`, 'i').test(l) : l.toLowerCase().includes(p)));
+    if (places.length && !near) return null;
+
+    const mine = new Set(me.skills || []), reasons = [];
+    let n = field ? 45 * (me.strength || {})[field.id] || 0 : 20;
+    if (field) reasons.push(field.label);
+    if (hit) { n += 15; reasons.push(`Title has “${hit}”`); }
+    if (/\b(?:new|recent|university|college)[- ]?(?:grad\w*)\b|\bentry[- ]level\b|\bassociate\b|\bjunior\b|\bgraduate\b|\bintern(?:ship)?\b|\b(?:engineer|developer|analyst|scientist) (?:i|1)\b|\bearly career\b/i.test(title)) n += 10;
+    const asked = skillsIn(`${title}\n${job.description || ''}`), shared = asked.filter((s) => mine.has(s));
+    if (job.description) {
+      n += asked.length ? 30 * shared.length / Math.max(4, asked.length) : 0;
+    } else n += Math.min(10, 5 * shared.length) + 8;
+    if (/\b(?:ii|2)\b/i.test(title) && !/\b(?:i|1)\b/i.test(title)) n -= 10;
+    if (near && !remote) n += 3;
+    const age = known ? (now - known) / 864e5 : 30;
+    n += age < 3 ? 12 : age < 7 ? 9 : age < 21 ? 5 : age < 45 ? 2 : -6;
+    if (asks != null) reasons.push(`Asks for ${asks}+ years`);
+    return { locations: locs, score: Math.max(1, Math.min(99, Math.round(n))), reasons, shared, missing: job.description ? asked.filter((s) => !mine.has(s)) : [], field: field && field.id };
+  }
+
+  // Same job in two lists, or listed twice, counts once
+  const key = (j) => { try { const u = new URL(j.url); for (const p of [...u.searchParams.keys()]) if (/^(utm_|ref$|src$|source$)/i.test(p)) u.searchParams.delete(p); return (u.host + u.pathname.replace(/\/(?:apply|application)?\/?$/, '') + u.search).toLowerCase(); } catch { return j.url; } };
+  function rank(jobs, me, now) {
+    const seen = new Set(), out = [];
+    for (const j of jobs) {
+      const k = key(j), twin = `${j.company}|${j.title}|${(j.locations || []).join()}`.toLowerCase();
+      if (seen.has(k) || seen.has(twin)) continue;
+      const s = score(j, me, now);
+      if (!s) continue;
+      seen.add(k).add(twin);
+      out.push({ ...j, id: k, match: s });
+    }
+    return out.sort((a, b) => b.match.score - a.match.score || (b.listed || 0) - (a.listed || 0));
+  }
+
+  // The public new-grad and internship lists on GitHub
+  const fromList = (rows) => rows.filter((r) => r.active && r.is_visible !== false && /^https:\/\//.test(r.url || ''))
+    .map((r) => ({ title: r.title, company: r.company_name, url: r.url, locations: r.locations || [], listed: r.date_posted * 1000, sponsorship: r.sponsorship, degrees: r.degrees, terms: r.terms }));
+
+  // The page that holds the application form, when it is not the job page itself
+  function applyUrl(url) {
+    const u = new URL(url);
+    if (/^jobs\.(eu\.)?lever\.co$/.test(u.hostname) && /^\/[^/]+\/[0-9a-f-]{36}\/?$/i.test(u.pathname)) u.pathname = u.pathname.replace(/\/?$/, '/apply');
+    if (u.hostname === 'jobs.ashbyhq.com' && /^\/[^/]+\/[0-9a-f-]{36}\/?$/i.test(u.pathname)) u.pathname = u.pathname.replace(/\/?$/, '/application');
+    return u.href;
+  }
+
+  // A company careers link -> its public job board
+  function boardFrom(link) {
+    let u; try { u = new URL(/^https?:/.test(link) ? link : `https://${link}`); } catch { return null; }
+    const org = decodeURIComponent(u.pathname.split('/').filter(Boolean)[0] || '');
+    const gh = u.searchParams.get('for') || (org === 'embed' ? '' : org);
+    if (/^(?:job-)?boards\.(?:eu\.)?greenhouse\.io$/.test(u.hostname) && gh) return { ats: 'greenhouse', org: gh };
+    if (/^jobs\.(eu\.)?lever\.co$/.test(u.hostname) && org) return { ats: 'lever', org, eu: u.hostname.includes('.eu.') };
+    if (u.hostname === 'jobs.ashbyhq.com' && org) return { ats: 'ashby', org };
+    return null;
+  }
+  const boardUrl = (b) => { const o = encodeURIComponent(b.org); return b.ats === 'greenhouse' ? `https://boards-api.greenhouse.io/v1/boards/${o}/jobs?content=true`
+    : b.ats === 'lever' ? `https://api.${b.eu ? 'eu.' : ''}lever.co/v0/postings/${o}?mode=json` : `https://api.ashbyhq.com/posting-api/job-board/${o}`; };
+
+  const decode = (s) => String(s || '').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&#39;/g, "'").replace(/&nbsp;/g, ' ').replace(/&amp;/g, '&');
+  // Greenhouse escapes its HTML, sometimes twice
+  const plain = (html) => decode(decode(decode(html)).replace(/<(?:\/p|\/li|\/h\d|br)[^>]*>/gi, '\n').replace(/<[^>]*>/g, ' ')).replace(/[ \t]+/g, ' ').trim();
+  function fromBoard(b, data) {
+    if (b.ats === 'greenhouse') return (data.jobs || []).map((j) => ({ title: j.title, company: j.company_name || b.org, url: j.absolute_url, locations: [(j.location || {}).name].filter(Boolean), description: plain(j.content), posted: Date.parse(j.first_published) || 0 }));
+    if (b.ats === 'lever') return (Array.isArray(data) ? data : []).map((j) => ({ title: j.text, company: b.org, url: j.hostedUrl, locations: (j.categories || {}).allLocations || [(j.categories || {}).location].filter(Boolean), description: leverText(j), created: j.createdAt || 0 }));
+    return (data.jobs || []).filter((j) => j.isListed !== false).map((j) => ({ title: j.title, company: b.org, url: j.jobUrl, locations: [j.location, ...(j.secondaryLocations || []).map((l) => l.location), j.workplaceType === 'Remote' && 'Remote'].filter(Boolean), description: j.descriptionPlain || plain(j.descriptionHtml), posted: Date.parse(j.publishedAt) || 0 }));
+  }
+  const leverText = (j) => [j.descriptionPlain, ...(j.lists || []).map((l) => `${l.text}\n${plain(l.content)}`), j.additionalPlain].filter(Boolean).join('\n');
+
+  // Plain starting letter that only repeats facts from the resume and the listing
+  function letter(job, me) {
+    const shared = (job.match && job.match.shared && job.match.shared.length ? job.match.shared : (me.strongest || [])).slice(0, 5);
+    const list = shared.length > 1 ? `${shared.slice(0, -1).join(', ')} and ${shared[shared.length - 1]}` : shared[0];
+    const grad = me.graduation ? new Date(`${me.graduation}-15T12:00:00`).toLocaleDateString('en-US', { month: 'long', year: 'numeric' }) : '';
+    const future = me.graduation && new Date(`${me.graduation}-28T12:00:00`) > new Date();
+    const study = me.major && me.school ? (future ? `I am completing a degree in ${me.major} at ${me.school}${grad ? ` and graduate in ${grad}` : ''}.` : `I studied ${me.major} at ${me.school}.`) : '';
+    return [`Dear ${job.company} hiring team,`, [`I am applying for the ${job.title} role.`, study].filter(Boolean).join(' '),
+      list ? `My coursework, projects and work experience include ${list}. My resume has the details.` : 'My resume has the details of my experience.',
+      'I would welcome the chance to talk about the role. Thank you for your time.', [me.firstName, me.lastName].filter(Boolean).join(' ')].join('\n\n');
+  }
+
+  root.JobMatch = { inUS, yearsAsked, SKILLS, FIELDS, skillsIn, fieldStrength, readResume, score, rank, key, fromList, applyUrl, boardFrom, boardUrl, fromBoard, leverText, plain, letter };
+})(typeof globalThis !== 'undefined' ? globalThis : this);

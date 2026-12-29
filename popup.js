@@ -83,13 +83,31 @@ async function checkArchive(url) {
   }
 }
 
+$('matches').addEventListener('click', () => chrome.tabs.create({ url: 'jobs.html' }));
+// Drafts an application on the page that is open now, for jobs found elsewhere
+async function offerFill(tabId, page, title) {
+  const { resumes = [], activeResume, apps = {} } = await chrome.storage.local.get(['resumes', 'activeResume', 'apps']);
+  if (!resumes.length) return;
+  $('fillHere').hidden = false;
+  $('fillHere').addEventListener('click', async () => {
+    const mine = Object.values(apps).find((a) => a.tabId === tabId), id = mine ? mine.id : JobMatch.key(page);
+    if (!apps[id]) apps[id] = { id, title: title || page.titles.find(Boolean) || 'Job', company: new URL(page.url).hostname.replace(/^www\./, ''), url: page.url, applyUrl: page.url, resumeId: activeResume, letter: '', created: Date.now() };
+    Object.assign(apps[id], { tabId, status: 'review' });
+    await chrome.storage.local.set({ apps });
+    chrome.runtime.sendMessage({ type: 'fillHere', appId: id, tabId });
+    window.close();
+  });
+}
+
 (async () => {
   try {
     const forced = Number(new URLSearchParams(location.search).get('tab'));
     const tabId = forced || (await chrome.tabs.query({ active: true, currentWindow: true }))[0].id;
     const run = async (func, args = []) => (await chrome.scripting.executeScript({ target: { tabId }, func, args }))[0].result;
     const page = await run(collect);
-    render(await JobDate.find(page, api, (path) => run(pageJson, [path])));
+    const found = await JobDate.find(page, api, (path) => run(pageJson, [path]));
+    render(found);
+    await offerFill(tabId, page, found.title);
     $('archive').hidden = false;
     $('archive').addEventListener('click', () => checkArchive(page.url));
   } catch {
