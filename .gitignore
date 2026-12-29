@@ -1,0 +1,9 @@
+# Never commit resumes or keys
+*.pdf
+*.docx
+*.zip
+*.pem
+*.key
+*.crx
+.env*
+node_modules/

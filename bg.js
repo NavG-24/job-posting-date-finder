@@ -1,4 +1,13 @@
 // Opens application pages, keeps the queue up to date, and submits only when the person presses Approve in the bar.
+// Web pages' side of the extension can't read saved details; it gets only what one draft needs
+chrome.storage.local.setAccessLevel({ accessLevel: 'TRUSTED_CONTEXTS' });
+
+// Details may be filled in only on the employer's own site and on the hiring systems that host employers' forms.
+// A draft tab that wanders elsewhere, and any other frame on the page (ads, trackers), gets nothing.
+const HOSTS = ['greenhouse.io', 'lever.co', 'ashbyhq.com', 'myworkdayjobs.com'];
+const hostOf = (u) => { try { const x = new URL(u); return x.protocol === 'https:' ? x.host : ''; } catch { return ''; } };
+const allowed = (app) => ({ exact: [...new Set([app.url, app.applyUrl, app.okUrl].map(hostOf).filter(Boolean))], under: HOSTS });
+const mayFill = (host, a) => a.exact.includes(host) || a.under.some((h) => host.endsWith(`.${h}`));
 const load = async (k, d) => (await chrome.storage.local.get(k))[k] ?? d;
 let chain = Promise.resolve(); // one write at a time, so drafts opened together don't overwrite each other
 const locked = (fn) => (chain = chain.then(fn, fn));
@@ -30,7 +39,7 @@ async function postedOn(tabId) {
 }
 
 const busy = new Set();
-async function draft(id) {
+async function draft(id, asked) {
   const apps = await load('apps', {}), app = apps[id];
   if (!app || !app.tabId || busy.has(id)) return;
   busy.add(id);
@@ -38,9 +47,15 @@ async function draft(id) {
     const { me = {}, resumes = [], answers = {}, activeResume } = await chrome.storage.local.get(['me', 'resumes', 'answers', 'activeResume']);
     const resume = resumes.find((r) => r.id === app.resumeId) || resumes.find((r) => r.id === activeResume);
     await ready(app.tabId);
+    const [{ value: here }] = await inject(app.tabId, false, () => location.href);
+    if (asked && hostOf(here)) { app.okUrl = here; await patch(id, { okUrl: here }); } // the person chose to fill this site
+    if (!mayFill(hostOf(here), allowed(app))) {
+      await patch(id, { status: 'review', fields: 0, missing: [], canSubmit: false, error: 'This draft’s tab is on a different site now. Check it is the right one, then press Fill this page.' });
+      return await bar(app.tabId, { appId: id, fields: 0, missing: [], warning: 'This is a different site from the job page, so nothing was filled in. Press Fill this page only if it is the right one.' });
+    }
     await new Promise((r) => setTimeout(r, 1200)); // most forms are drawn after the page loads
     const date = app.date || await postedOn(app.tabId);
-    const sum = combine(await inject(app.tabId, true, (x) => globalThis.JobApply.fill(x), [{ me, letter: app.letter, answers, resume: resume && { name: resume.name, type: resume.type, data: resume.data } }]));
+    const sum = combine(await inject(app.tabId, true, (x) => globalThis.JobApply.fill(x), [{ allow: allowed(app), me, letter: app.letter, answers, resume: resume && { name: resume.name, type: resume.type, data: resume.data } }]));
     const old = date && me.maxDays && Date.now() - date.time > (me.maxDays + 1) * 864e5;
     const warning = old ? `The site says this job was ${date.kind} on ${new Date(date.time).toLocaleDateString(undefined, { year: 'numeric', month: 'short', day: 'numeric' })}, older than your ${me.maxDays}-day limit.` : '';
     await patch(id, { status: 'review', filled: Math.max(app.filled || 0, sum.filled), fields: sum.fields, missing: sum.missing, canSubmit: sum.canSubmit, date: date || null, warning, error: '' });
@@ -54,7 +69,7 @@ async function approve(id) {
   const app = (await load('apps', {}))[id];
   if (!app) return;
   await ready(app.tabId);
-  const frames = await inject(app.tabId, true, () => globalThis.JobApply.check()), sum = combine(frames);
+  const frames = await inject(app.tabId, true, (a) => globalThis.JobApply.check(a), [allowed(app)]), sum = combine(frames);
   // Required answers still empty: show them again instead of sending
   if (sum.missing.length || !sum.canSubmit) {
     await patch(id, { missing: sum.missing, canSubmit: sum.canSubmit });
@@ -94,9 +109,9 @@ chrome.runtime.onMessage.addListener((m, sender, reply) => {
       else if (m.active) { await chrome.tabs.update(tab.id, { active: true }); await chrome.windows.update(tab.windowId, { focused: true }).catch(() => {}); }
     } else if (fromUs && m.type === 'fillHere') {
       await patch(m.appId, { tabId: m.tabId });
-      await draft(m.appId);
+      await draft(m.appId, true);
     } else if (fromTab) {
-      if (m.type === 'refill') { await patch(m.appId, { status: 'review' }); await draft(m.appId); }
+      if (m.type === 'refill') { await patch(m.appId, { status: 'review' }); await draft(m.appId, true); }
       if (m.type === 'approve') await approve(m.appId);
       if (m.type === 'markSubmitted') { await patch(m.appId, { status: 'submitted', submittedAt: Date.now() }); await bar(app.tabId, { appId: m.appId, state: 'submitted' }); }
       if (m.type === 'jump') for (const f of await inject(app.tabId, true, (l) => globalThis.JobApply.jump(l), [m.label])) if (f.value) break;

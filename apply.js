@@ -152,11 +152,16 @@
   }
   const isPrivate = (l) => PRIVATE.test(l) || CONSENT.test(l);
 
-  async function fill({ me, resume, letter, answers }) {
+  const okHere = (a) => !a || (location.protocol === 'https:' && (a.exact.includes(location.host) || a.under.some((h) => location.host.endsWith(`.${h}`))));
+  // Text boxes a person can't see are traps for form fillers
+  const hiddenTrap = (n) => { const r = n.getBoundingClientRect(); if (r.right + scrollX < 0 || r.bottom + scrollY < 0) return true; for (let p = n, i = 0; p && i < 4; p = p.parentElement, i++) if (getComputedStyle(p).opacity === '0') return true; return false; };
+
+  async function fill({ allow, me, resume, letter, answers }) {
+    if (!okHere(allow)) return { filled: 0, fields: 0, missing: [], canSubmit: false, done: false };
     let filled = 0;
     for (const q of questions()) {
       const { n, label } = q;
-      if (!n.isConnected || valueOf(q)) continue;
+      if (!n.isConnected || valueOf(q) || (q.kind === 'text' && hiddenTrap(n))) continue;
       if (q.kind === 'file') {
         const about = `${label} ${n.name} ${n.id} ${n.closest('[class*="resume" i], [data-qa*="resume" i]') ? 'resume' : ''}`;
         if (!resume || /cover/i.test(about) || !/resume|résumé|\bcv\b/i.test(about)) continue;
@@ -194,7 +199,8 @@
     return all.find((b) => /^(?:submit(?: (?:my |your )?application| now)?|send (?:my )?application|apply(?: now)?|submit & apply)$/i.test(text(b)) && (b.type === 'submit' || /submit|send/i.test(text(b))))
       || all.find((b) => form && form.contains(b) && b.type === 'submit' && !BAD_BUTTON.test(text(b)) && !/next|continue/i.test(text(b))) || null;
   }
-  function check() {
+  function check(allow) {
+    if (!okHere(allow)) return { fields: 0, missing: [], canSubmit: false, done: false };
     const qs = questions(), empty = qs.filter((q) => q.required && !valueOf(q));
     return { fields: qs.length, missing: empty.map((q) => q.label.slice(0, 120)), canSubmit: !!submitButton() && qs.length > 1, done: confirmed() };
   }

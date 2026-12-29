@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "Job Posting Date Finder",
-  "version": "2.0.0",
+  "version": "2.0.1",
   "description": "Shows when a job was really posted, finds jobs that fit your resume, and drafts applications that wait for your approval.",
   "permissions": [
     "activeTab",
@@ -31,5 +31,9 @@
   },
   "background": {
     "service_worker": "bg.js"
-  }
+  },
+  "content_security_policy": {
+    "extension_pages": "default-src 'none'; script-src 'self'; worker-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self' data: blob:; connect-src 'self' https:; base-uri 'none'; form-action 'none'; frame-ancestors 'none'"
+  },
+  "minimum_chrome_version": "120"
 }
