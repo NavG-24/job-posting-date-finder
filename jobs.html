@@ -26,21 +26,21 @@
         <label>Up to <select name="maxYears"><option value="0">0</option><option value="1">1</option><option value="2">2</option><option value="3">3</option><option value="5">5</option></select> years’ experience</label>
         <label><input type="checkbox" name="usOnly"> US only</label>
         <label><input type="checkbox" name="noRemote"> No remote jobs</label>
-      </div></fieldset>
-      <fieldset><legend>Look in</legend><div class="checks">
-        <label><input type="checkbox" name="newGrad"> New-grad and entry-level list</label>
-        <label><input type="checkbox" name="interns"> Internship list</label>
+        <label><input type="checkbox" name="interns"> Include internships</label>
       </div></fieldset>
       <details><summary>More options</summary><div class="grid">
         <label>Only these places <input name="places" placeholder="TX, Seattle"><small>State codes or cities, separated by commas. Blank means anywhere.</small></label>
         <label>Extra words to look for in titles <input name="keywords" placeholder="compiler, robotics"></label>
-        <label class="wide">Companies to follow <textarea name="companies" rows="3" placeholder="https://jobs.lever.co/company"></textarea><small>One careers link per line. Works for Greenhouse, Lever and Ashby pages.</small></label>
       </div></details>
+      <details><summary id="companyCount">Companies searched</summary>
+        <label class="own">Add companies <textarea name="companies" rows="3" placeholder="https://company.wd1.myworkdayjobs.com/Careers"></textarea><small>One careers link per line. Works for careers pages on Workday, Greenhouse, Lever and Ashby.</small></label>
+        <input id="companyFind" type="search" placeholder="Find a company" aria-label="Find a company"><div id="companyList"></div>
+      </details>
     </form>
     <div id="batch" class="batch" hidden><span></span><button class="go">Prepare applications</button></div>
     <ul id="list"></ul>
     <button id="more" class="alt" hidden>Show more</button>
-    <p class="quiet credit">Listings: <a href="https://github.com/SimplifyJobs/New-Grad-Positions" target="_blank" rel="noreferrer">SimplifyJobs</a> lists on GitHub and the company boards you follow.</p>
+    <p class="quiet credit">Every job comes from the company’s own careers page, and applications go through that page.</p>
   </section>
   <section id="apps" hidden>
     <div class="top"><div><h1>Applications</h1><p class="quiet">Nothing is sent until you open a draft and press Approve and submit.</p></div></div>

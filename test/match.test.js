@@ -36,9 +36,14 @@ test('experience and level', () => {
   assert.equal(M.yearsAsked('2-4 years of professional experience'), 2);
   assert.equal(M.yearsAsked('Experience: 5+ years'), 5);
   assert.equal(M.yearsAsked('We are 20 years old'), null);
+  assert.equal(M.yearsAsked('1+ years with C\n3+ years designing boards'), 3);
+  assert.equal(M.yearsAsked('BS with 4+ years of experience, or MS with 2 years of experience'), 2);
+  assert.equal(M.yearsAsked('1+ years of experience\nPreferred qualifications\n5+ years in fintech'), 1);
+  assert.equal(M.yearsAsked('Degree, or 5+ years of experience in lieu of a degree\nMatch vests on 2 year anniversary'), null);
+  assert.ok(!fits({ title: 'Software Engineer Intern' }, { interns: false }));
   assert.ok(!fits({ description: 'Requires 4+ years of experience in C++' }));
   assert.ok(fits({ description: '0-2 years of experience' }));
-  for (const title of ['Senior Software Engineer', 'Software Engineer III', 'Software Engineer PhD', 'Software Engineer New Grad 2025', 'Barista', 'Data Analyst']) assert.ok(!fits({ title }), title);
+  for (const title of ['Senior Software Engineer', 'Software Engineer III', 'Software Engineer PhD', 'Software Engineer New Grad 2025', 'Barista', 'Counsel, Data and AI', 'Principal Software Technical Product Manager', 'Data Analyst']) assert.ok(!fits({ title }), title);
   assert.ok(fits({ title: 'Software Engineer New Grad 2027' }));
   assert.ok(!fits({ degrees: ["Master's"] }));
 });
@@ -53,4 +58,26 @@ test('duplicates count once; application page addresses', () => {
   assert.equal(M.applyUrl(`https://jobs.ashbyhq.com/acme/${id}`), `https://jobs.ashbyhq.com/acme/${id}/application`);
   assert.deepEqual(M.boardFrom('https://job-boards.greenhouse.io/acme'), { ats: 'greenhouse', org: 'acme' });
   assert.equal(M.boardFrom('https://acme.example/careers'), null);
+});
+test('Workday lists', () => {
+  const b = M.boardFrom('https://acme.wd5.myworkdayjobs.com/en-US/Careers');
+  assert.equal(b.api, 'https://acme.wd5.myworkdayjobs.com/wday/cxs/acme/Careers');
+  const [x, y] = M.fromWorkday(b, { jobPostings: [{ title: 'Embedded Engineer 1', externalPath: '/job/US-CA-Santa-Clara/E_1', locationsText: '3 Locations', postedOn: 'Posted 3 Days Ago' }, { title: 'B', externalPath: '/job/X/B', locationsText: 'US, CA, Remote', postedOn: 'Posted 30+ Days Ago' }] }, now);
+  assert.deepEqual([x.posted, x.locations, x.url], [now - 3 * DAY, ['US CA Santa Clara'], 'https://acme.wd5.myworkdayjobs.com/Careers/job/US-CA-Santa-Clara/E_1']);
+  assert.ok(M.inUS('US CA Santa Clara') && M.inUS('US, CA, Santa Clara') && !M.inUS('Israel, Yokneam'));
+  assert.equal(y.posted, now - 30 * DAY);
+  assert.equal(M.daysAgo('whenever', now), 0);
+});
+test('built-in companies all point at a careers page the search can read', () => {
+  for (const [name, link] of require('../companies.json')) assert.ok(name && M.boardFrom(link), name);
+});
+test('new-graduate openings rank above ones asking for experience', () => {
+  const at = (description) => M.score(job({ description }), me(), now).score;
+  assert.ok(at('Python. Currently pursuing a BS') > at('Python') && at('Python') > at('Python. 2+ years of experience'));
+});
+test('degree and role words', () => {
+  assert.ok(!fits({ description: 'As our Senior Identity Engineer, you will own SSO' }));
+  assert.ok(!fits({ description: 'Pursuing a PhD in computer science' }));
+  assert.ok(fits({ description: 'BS, MS or PhD in computer science' }));
+  assert.ok(!fits({ title: 'Legal Program Manager, AI' }));
 });

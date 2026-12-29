@@ -25,16 +25,16 @@ If the site sends no date, the popup says so instead of guessing. **Check the we
 Click the icon, then **Find matching jobs**.
 
 1. **Resume and details**: add a resume (PDF, .docx or text). You can keep several and switch between them. Check the details it read.
-2. **Matches**: set roles, posting age, experience, places and remote, then press **Find jobs**. Tick the ones you like and press **Prepare applications**.
+2. **Matches**: set roles, posting age, experience, places and remote, then press **Find jobs**. It checks each company's own careers site, one by one. Open **Companies searched** to add or remove companies. Tick the ones you like and press **Prepare applications**.
 3. **Applications**: each form opens in its own tab, filled in. Answer what's left, then press **Approve and submit** on the page. Nothing is submitted without that click.
 
 It leaves these for you: gender, race, veteran and disability questions, consent boxes, essays, passwords, and "not a robot" checks. On sites that need an account, such as Workday, sign in first and press **Fill this page** on each step.
 
-"Listed" is the day the job list first showed a job. When the application opens, the real posting date is checked and you're warned if it's older than your limit.
-
 Your resume, details and answers stay in your browser. They go to a company's site only when a draft is filled in there.
 
-Jobs come from the [SimplifyJobs](https://github.com/SimplifyJobs/New-Grad-Positions) lists and any Greenhouse, Lever or Ashby board you follow. PDF reading uses [PDF.js](https://github.com/mozilla/pdf.js) (Apache 2.0).
+There are no job boards or aggregators involved: jobs are read from, and applications go through, each company's own careers pages. That covers careers pages running on Workday, Greenhouse, Lever and Ashby. For any other site, open the application form yourself, click the icon and choose **Fill this application**.
+
+PDF reading uses [PDF.js](https://github.com/mozilla/pdf.js) (Apache 2.0).
 
 ## Where it looks for dates
 

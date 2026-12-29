@@ -3,10 +3,9 @@ const el = (tag, props = {}, ...kids) => { const n = Object.assign(document.crea
 const store = chrome.storage.local;
 const day = (t) => new Date(t).toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: new Date(t).getFullYear() === new Date().getFullYear() ? undefined : 'numeric' });
 const ago = (t) => { const n = Math.max(0, Math.floor((Date.now() - t) / 864e5)); return n === 0 ? 'today' : n === 1 ? 'yesterday' : `${n} days ago`; };
-const LISTS = { newGrad: 'https://raw.githubusercontent.com/SimplifyJobs/New-Grad-Positions/dev/.github/scripts/listings.json', interns: 'https://raw.githubusercontent.com/SimplifyJobs/Summer2027-Internships/dev/.github/scripts/listings.json' };
-const DEFAULTS = { fields: ['software', 'embedded', 'hardware', 'ml'], maxDays: 7, maxYears: 2, usOnly: true, noRemote: true, newGrad: true, interns: false, places: '', keywords: '', companies: '' };
+const DEFAULTS = { fields: ['software', 'embedded', 'hardware', 'ml'], maxDays: 7, maxYears: 2, usOnly: true, noRemote: true, interns: false, skip: [], places: '', keywords: '', companies: '' };
 
-let S = {}, raw = [], ranked = [], shown = 30, problems = [];
+let COMPANIES = [], S = {}, raw = [], ranked = [], shown = 30, problems = [];
 const picked = new Set();
 const resumeNow = () => S.resumes.find((r) => r.id === S.activeResume);
 const list = (s) => String(s || '').split(/[,\n]/).map((x) => x.trim()).filter(Boolean);
@@ -17,35 +16,43 @@ function profile() {
 
 // ---- Matches ----
 const getJson = async (url) => { const r = await fetch(url, { credentials: 'omit', cache: 'no-cache', signal: AbortSignal.timeout(60000) }); if (!r.ok) throw new Error(r.status); return r.json(); };
+const post = async (url, body) => { const r = await fetch(url, { method: 'POST', credentials: 'omit', headers: { 'content-type': 'application/json', accept: 'application/json' }, body: JSON.stringify(body), signal: AbortSignal.timeout(20000) }); if (!r.ok) throw new Error(r.status); return r.json(); };
+const pool = (n, items, fn) => { const q = [...items]; return Promise.all(Array.from({ length: n }, async () => { while (q.length) await fn(q.shift()); })); };
+function companies() {
+  const own = String(S.prefs.companies || '').split('\n').map((l) => l.trim()).filter(Boolean).map((l) => ({ link: l, own: true, ...M.boardFrom(l) }));
+  return [...own, ...COMPANIES.filter(([name]) => !S.prefs.skip.includes(name)).map(([name, link]) => ({ link, name, ...M.boardFrom(link) }))];
+}
+async function openings(c) {
+  const fresh = (j) => Date.now() - (j.posted || j.created || 0) < (S.prefs.maxDays + 1) * 864e5;
+  if (c.ats !== 'workday') return M.fromBoard(c, await getJson(M.boardUrl(c, true))).filter(fresh);
+  const out = []; // newest first, so stop at the first page with nothing recent
+  for (let offset = 0; offset < 400; offset += 20) {
+    const page = M.fromWorkday(c, await post(`${c.api}/jobs`, { appliedFacets: {}, limit: 20, offset, searchText: '' }));
+    out.push(...page.filter(fresh));
+    if (page.length < 20 || !page.some(fresh)) break;
+  }
+  return out;
+}
 async function search() {
   if (!resumeNow()) return go('me');
-  $('search').disabled = true; $('summary').textContent = 'Looking for jobs…';
+  $('search').disabled = true;
   problems = []; raw = []; picked.clear();
-  await Promise.all([
-    ...Object.keys(LISTS).filter((k) => S.prefs[k]).map(async (k) => { try { raw.push(...M.fromList(await getJson(LISTS[k]))); } catch { problems.push(k === 'interns' ? 'the internship list' : 'the new-grad list'); } }),
-    ...String(S.prefs.companies || '').split('\n').map((l) => l.trim()).filter(Boolean).map(async (l) => {
-      const b = M.boardFrom(l);
-      try { if (!b) throw 0; raw.push(...M.fromBoard(b, await getJson(M.boardUrl(b)))); } catch { problems.push(l); }
-    }),
-  ]);
+  const todo = companies(); let n = 0;
+  await pool(12, todo, async (c) => {
+    try { if (!c.ats) throw 0; raw.push(...await openings(c)); } catch { problems.push(c.name || c.link); }
+    $('summary').textContent = `Checking company sites: ${++n} of ${todo.length}…`;
+  });
   raw = raw.filter((j) => /^https:\/\//.test(j.url || ''));
   shown = 30; rerank();
-  // Read the full text of the best matches where the hiring system publishes it, then sort again
-  const todo = ranked.slice(0, 80).filter((j) => !j.description);
-  const byKey = new Map(raw.map((j) => [M.key(j), j]));
-  await Promise.all([0, 1, 2, 3].map(async () => { for (let j; (j = todo.shift());) { const d = await details(j.url); if (d) Object.assign(byKey.get(j.id) || {}, d); } }));
+  // Read the full posting for the best matches, then sort again
+  const byKey = new Map(raw.map((j) => [M.key(j), j])), read = ranked.filter((j) => !j.description && j.api).slice(0, 300); let r = 0;
+  await pool(8, read, async (j) => {
+    try { Object.assign(byKey.get(j.id) || {}, M.detail(await getJson(j.api))); } catch { /* the title and place still stand */ }
+    $('summary').textContent = `Reading job descriptions: ${++r} of ${read.length}…`;
+  });
   rerank();
-  await store.set({ lastSearch: { at: Date.now(), raw: ranked.slice(0, 400).map(({ match, ...j }) => ({ ...j, description: (j.description || '').slice(0, 12000) })) } });
+  await store.set({ lastSearch: { at: Date.now(), problems, raw: ranked.slice(0, 400).map(({ match, ...j }) => ({ ...j, description: (j.description || '').slice(0, 12000) })) } });
   $('search').disabled = false;
-}
-async function details(url) {
-  const [t] = JobDate.detect(url, '', []);
-  try {
-    if (t && t.ats === 'greenhouse' && t.boards[0]) { const j = await getJson(`https://boards-api.greenhouse.io/v1/boards/${t.boards[0]}/jobs/${t.id}`); return { description: M.plain(j.content), posted: Date.parse(j.first_published) || 0 }; }
-    if (t && t.ats === 'lever') { const j = await getJson(`https://api.${t.eu ? 'eu.' : ''}lever.co/v0/postings/${t.org}/${t.id}`); return { description: M.leverText(j), created: j.createdAt || 0 }; }
-    if (t && t.ats === 'ashby') { const j = (await getJson(`https://api.ashbyhq.com/posting-api/job-board/${encodeURIComponent(t.orgs[0])}`)).jobs.find((x) => (x.jobUrl || '').includes(t.id)); return j && { description: j.descriptionPlain || M.plain(j.descriptionHtml), posted: Date.parse(j.publishedAt) || 0 }; }
-  } catch { /* the listing still stands on its own */ }
-  return null;
 }
 function rerank() {
   ranked = M.rank(raw, profile()).filter((j) => !S.hidden[j.id] && !S.apps[j.id]);
@@ -54,20 +61,21 @@ function rerank() {
 const fit = (n) => n >= 70 ? 'Strong match' : n >= 50 ? 'Good match' : 'Possible match';
 function renderMatches() {
   $('search').textContent = raw.length ? 'Refresh' : 'Find jobs';
+  $('summary').title = problems.join(', ');
   $('summary').textContent = !resumeNow() ? 'Add a resume first, and this page will rank jobs against it.'
     : !raw.length && !problems.length ? 'Press Find jobs to search.'
-      : `${ranked.length} ${ranked.length === 1 ? 'job fits' : 'jobs fit'} your resume and limits.${problems.length ? ` Couldn’t load ${problems.join(', ')}.` : ''}`;
+      : `${ranked.length} ${ranked.length === 1 ? 'job fits' : 'jobs fit'} your resume and limits.${problems.length ? ` Couldn’t reach ${problems.length > 4 ? `${problems.length} company sites` : problems.join(', ')}.` : ''}`;
   $('list').replaceChildren(...ranked.slice(0, shown).map((j) => {
     const box = el('input', { type: 'checkbox', checked: picked.has(j.id), ariaLabel: `Select ${j.title} at ${j.company}` });
     box.onchange = () => { box.checked ? picked.add(j.id) : picked.delete(j.id); renderBatch(); };
-    const when = j.posted ? `Posted ${ago(j.posted)}` : j.created ? `Created ${ago(j.created)}` : j.listed ? `Listed ${ago(j.listed)}` : '';
+    const when = j.posted ? `Posted ${ago(j.posted)}` : j.created ? `Created ${ago(j.created)}` : '';
     const places = j.match.locations, prep = el('button', { className: 'alt', textContent: 'Prepare application' }), hide = el('button', { className: 'plain', textContent: 'Hide' });
     prep.onclick = () => prepare([j]);
     hide.onclick = async () => { S.hidden[j.id] = 1; await store.set({ hidden: S.hidden }); picked.delete(j.id); rerank(); };
     return el('li', {}, box, el('div', {}, el('h3', {}, el('a', { href: j.url, target: '_blank', rel: 'noreferrer', textContent: j.title })),
       el('p', { className: 'meta', textContent: [j.company, places.slice(0, 3).join('; ') + (places.length > 3 ? ` and ${places.length - 3} more` : '')].filter(Boolean).join(' · ') }),
-      el('p', { className: 'why', textContent: [...j.match.reasons, j.match.shared.length && `Uses your ${j.match.shared.slice(0, 6).join(', ')}`, j.match.missing.length && `also wants ${j.match.missing.slice(0, 4).join(', ')}`, /citizenship/i.test(j.sponsorship || '') && 'US citizenship required'].filter(Boolean).join(' · ') })),
-    el('div', { className: 'side' }, el('p', { className: 'fit', textContent: fit(j.match.score) }), el('p', { className: 'quiet', textContent: when, title: j.listed && !j.posted && !j.created ? 'The day the job list first showed it. The real posting date is checked when you prepare the application.' : '' }), el('div', { className: 'actions' }, prep, hide)));
+      el('p', { className: 'why', textContent: [...j.match.reasons, j.match.shared.length && `Uses your ${j.match.shared.slice(0, 6).join(', ')}`, j.match.missing.length && `also wants ${j.match.missing.slice(0, 4).join(', ')}`].filter(Boolean).join(' · ') })),
+    el('div', { className: 'side' }, el('p', { className: 'fit', textContent: fit(j.match.score) }), el('p', { className: 'quiet', textContent: when }), el('div', { className: 'actions' }, prep, hide)));
   }));
   $('more').hidden = ranked.length <= shown;
   renderBatch();
@@ -166,19 +174,28 @@ function go(tab) {
   history.replaceState(null, '', `#${tab}`);
 }
 (async () => {
+  COMPANIES = await (await fetch('companies.json')).json();
   const got = await store.get(['me', 'prefs', 'resumes', 'activeResume', 'apps', 'answers', 'hidden', 'fromResume', 'lastSearch']);
   S = { me: {}, resumes: [], apps: {}, answers: {}, hidden: {}, fromResume: {}, ...got, prefs: { ...DEFAULTS, ...got.prefs } };
   const f = $('prefs');
   $('fields').replaceChildren(...M.FIELDS.map((x) => el('label', {}, el('input', { type: 'checkbox', name: 'fields', value: x.id, checked: S.prefs.fields.includes(x.id) }), x.label)));
-  for (const n of f.elements) if (n.name && n.name !== 'fields') n.type === 'checkbox' ? n.checked = S.prefs[n.name] : n.value = S.prefs[n.name];
+  for (const n of f.elements) if (n.name && !/^(?:fields|company)$/.test(n.name)) n.type === 'checkbox' ? n.checked = S.prefs[n.name] : n.value = S.prefs[n.name];
+  // Which built-in companies to check
+  const names = [...new Set(COMPANIES.map((c) => c[0]))].sort((a, b) => a.localeCompare(b));
+  const count = () => { $('companyCount').textContent = `Companies searched (${names.length - S.prefs.skip.length})`; };
+  $('companyList').replaceChildren(...names.map((name) => el('label', {}, el('input', { type: 'checkbox', name: 'company', value: name, checked: !S.prefs.skip.includes(name) }), name)));
+  $('companyFind').oninput = (e) => { e.stopPropagation(); const q = $('companyFind').value.toLowerCase(); for (const l of $('companyList').children) l.hidden = !l.textContent.toLowerCase().includes(q); };
+  $('companyFind').onchange = (e) => e.stopPropagation();
+  count();
   f.onsubmit = (e) => e.preventDefault();
   f.onchange = async (e) => {
     const was = S.prefs;
     S.prefs = { ...was, fields: [...f.querySelectorAll('[name=fields]:checked')].map((x) => x.value) };
-    for (const n of f.elements) if (n.name && n.name !== 'fields') S.prefs[n.name] = n.type === 'checkbox' ? n.checked : /^max/.test(n.name) ? +n.value : n.value;
+    for (const n of f.elements) if (n.name && !/^(?:fields|company)$/.test(n.name)) S.prefs[n.name] = n.type === 'checkbox' ? n.checked : /^max/.test(n.name) ? +n.value : n.value;
+    S.prefs.skip = [...f.querySelectorAll('[name=company]:not(:checked)')].map((x) => x.value); count();
     S.me.maxDays = S.prefs.maxDays;
     await store.set({ prefs: S.prefs, me: S.me });
-    if (/newGrad|interns|companies/.test(e.target.name) && raw.length) search(); else rerank();
+    if (/companies|maxDays/.test(e.target.name) && raw.length) search(); else rerank();
   };
   $('details').onsubmit = (e) => e.preventDefault();
   $('details').oninput = (e) => { S.me[e.target.name] = e.target.value.trim(); store.set({ me: { ...S.me, maxDays: S.prefs.maxDays } }); };
@@ -190,7 +207,7 @@ function go(tab) {
   $('batch').lastElementChild.onclick = () => prepare(ranked.filter((j) => picked.has(j.id)));
   for (const b of document.querySelectorAll('nav button')) b.onclick = () => go(b.dataset.tab);
   chrome.storage.onChanged.addListener((c) => { if (c.apps) { S.apps = c.apps.newValue || {}; renderApps(); } if (c.answers) { S.answers = c.answers.newValue || {}; renderMe(); } });
-  raw = (S.lastSearch || {}).raw || [];
+  raw = (S.lastSearch || {}).raw || []; problems = (S.lastSearch || {}).problems || [];
   renderMe(); renderApps(); rerank();
   const tab = location.hash.slice(1);
   go(['matches', 'apps', 'me'].includes(tab) ? tab : S.resumes.length ? 'matches' : 'me');

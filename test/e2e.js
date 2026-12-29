@@ -5,7 +5,7 @@ const P={'/ld/12345':'<h1>Data Analyst</h1>'+ld({title:'Data Analyst',datePosted
 '/repost/12345':'<h1>Engineer</h1>'+ld({title:'Senior Platform Engineer',datePosted:'2026-12-20'})+`<script type="application/json">{"job":{"id":12345,"postedDate":"2026-03-02"}}</script>`,
 '/list':ld({title:'A',datePosted:'2026-10-01'})+ld({title:'B',datePosted:'2026-10-02'}),'/none':'<h1>Barista</h1><p>Apply now</p>'};
 (async()=>{const s=http.createServer((q,r)=>{r.setHeader('content-type','text/html');r.end('<!doctype html><title>t</title>'+(P[q.url]||''))}).listen(8123);
-const d='/tmp/extcopy';fs.rmSync(d,{recursive:true,force:true});fs.cpSync(path.join(__dirname,'..'),d,{recursive:true,filter:(f)=>!/\.git|test$/.test(f)});
+const d=fs.mkdtempSync(require('os').tmpdir()+'/jobext-');fs.cpSync(path.join(__dirname,'..'),d,{recursive:true,filter:(f)=>!/\.git|test$/.test(f)});
 const m=JSON.parse(fs.readFileSync(d+'/manifest.json'));m.host_permissions.push('http://localhost/*');m.background={service_worker:'bg.js'};fs.writeFileSync(d+'/bg.js','');fs.writeFileSync(d+'/manifest.json',JSON.stringify(m));
 const c=await chromium.launchPersistentContext('',{channel:'chromium',headless:true,args:['--disable-extensions-except='+d,'--load-extension='+d]});
 const w=c.serviceWorkers()[0]||await c.waitForEvent('serviceworker');const id=w.url().split('/')[2];

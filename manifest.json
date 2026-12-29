@@ -12,10 +12,10 @@
   "host_permissions": [
     "https://api.smartrecruiters.com/*",
     "https://apply.workable.com/*",
-    "https://raw.githubusercontent.com/*",
     "https://*.greenhouse.io/*",
     "https://*.lever.co/*",
-    "https://*.ashbyhq.com/*"
+    "https://*.ashbyhq.com/*",
+    "https://*.myworkdayjobs.com/*"
   ],
   "optional_host_permissions": [
     "https://*/*"
