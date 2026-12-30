@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "Job Posting Date Finder",
-  "version": "2.1.0",
+  "version": "2.2.0",
   "description": "Shows when a job was really posted, finds jobs that fit your resume, and drafts applications that wait for your approval.",
   "permissions": [
     "activeTab",
@@ -15,6 +15,7 @@
     "https://*.lever.co/*",
     "https://*.ashbyhq.com/*",
     "https://*.myworkdayjobs.com/*",
+    "https://*.myworkdaysite.com/*",
     "https://*.oraclecloud.com/*",
     "https://*.eightfold.ai/*",
     "https://*.smartrecruiters.com/*",

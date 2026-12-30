@@ -4,7 +4,7 @@ chrome.storage.local.setAccessLevel({ accessLevel: 'TRUSTED_CONTEXTS' });
 
 // Details may be filled in only on the employer's own site and on the hiring systems that host employers' forms.
 // A draft tab that wanders elsewhere, and any other frame on the page (ads, trackers), gets nothing.
-const HOSTS = ['greenhouse.io', 'lever.co', 'ashbyhq.com', 'myworkdayjobs.com', 'oraclecloud.com', 'smartrecruiters.com', 'eightfold.ai'];
+const HOSTS = ['greenhouse.io', 'lever.co', 'ashbyhq.com', 'myworkdayjobs.com', 'myworkdaysite.com', 'oraclecloud.com', 'smartrecruiters.com', 'eightfold.ai'];
 const hostOf = (u) => { try { const x = new URL(u); return x.protocol === 'https:' ? x.host : ''; } catch { return ''; } };
 const allowed = (app) => ({ exact: [...new Set([app.url, app.applyUrl, app.okUrl].map(hostOf).filter(Boolean))], under: HOSTS });
 const mayFill = (host, a) => a.exact.includes(host) || a.under.some((h) => host.endsWith(`.${h}`));
@@ -20,7 +20,7 @@ const patch = (id, p) => locked(async () => {
 });
 const inject = async (tabId, allFrames, func, args = []) =>
   (await chrome.scripting.executeScript({ target: { tabId, allFrames }, func, args })).map((r) => ({ frameId: r.frameId, ...(r.result && typeof r.result === 'object' ? r.result : { value: r.result }) }));
-const ready = (tabId) => chrome.scripting.executeScript({ target: { tabId, allFrames: true }, files: ['apply.js'] });
+const ready = (tabId) => chrome.scripting.executeScript({ target: { tabId, allFrames: true }, files: ['apply.js', 'workday.js'] });
 const combine = (rs) => ({ filled: rs.reduce((n, r) => n + (r.filled || 0), 0), fields: rs.reduce((n, r) => n + (r.fields || 0), 0), missing: rs.flatMap((r) => r.missing || []), canSubmit: rs.some((r) => r.canSubmit), done: rs.some((r) => r.done) });
 const bar = (tabId, s) => inject(tabId, false, (x) => globalThis.JobApply.showBar(x), [s]);
 
@@ -38,10 +38,11 @@ async function postedOn(tabId) {
   } catch { return null; }
 }
 
-const busy = new Set();
+const busy = new Set(), again = new Set();
 async function draft(id, asked) {
   const apps = await load('apps', {}), app = apps[id];
-  if (!app || !app.tabId || busy.has(id)) return;
+  if (!app || !app.tabId) return;
+  if (busy.has(id)) return void again.add(id); // the page moved on while it was being filled
   busy.add(id);
   try {
     const { me = {}, resumes = [], answers = {}, activeResume } = await chrome.storage.local.get(['me', 'resumes', 'answers', 'activeResume']);
@@ -54,6 +55,7 @@ async function draft(id, asked) {
       return await bar(app.tabId, { appId: id, fields: 0, missing: [], warning: 'This is a different site from the job page, so nothing was filled in. Press Fill this page only if it is the right one.' });
     }
     await new Promise((r) => setTimeout(r, 1200)); // most forms are drawn after the page loads
+    if (/\.myworkday(?:jobs|site)\.com$/.test(hostOf(here))) await bar(app.tabId, { appId: id, state: 'filling' });
     const date = app.date || await postedOn(app.tabId);
     const sum = combine(await inject(app.tabId, true, (x) => globalThis.JobApply.fill(x), [{ allow: allowed(app), me, letter: app.letter, answers, resume: resume && { name: resume.name, type: resume.type, data: resume.data } }]));
     const old = date && me.maxDays && Date.now() - date.time > (me.maxDays + 1) * 864e5;
@@ -62,7 +64,7 @@ async function draft(id, asked) {
     await bar(app.tabId, { appId: id, ...sum, warning });
   } catch (e) {
     await patch(id, { status: 'review', fields: 0, missing: [], canSubmit: false, error: /cannot access|permission/i.test(e.message) ? 'The site moved to another address. Open it, then click the extension’s icon and choose Fill this application.' : 'Couldn’t fill this page. Open it and try Fill this page.' });
-  } finally { busy.delete(id); }
+  } finally { busy.delete(id); if (again.delete(id)) draft(id); }
 }
 
 async function approve(id) {
@@ -112,6 +114,7 @@ chrome.runtime.onMessage.addListener((m, sender, reply) => {
       await draft(m.appId, true);
     } else if (fromTab) {
       if (m.type === 'refill') { await patch(m.appId, { status: 'review' }); await draft(m.appId, true); }
+      if (m.type === 'step' && /^(?:opening|review)$/.test(app.status)) await draft(m.appId);
       if (m.type === 'approve') await approve(m.appId);
       if (m.type === 'markSubmitted') { await patch(m.appId, { status: 'submitted', submittedAt: Date.now() }); await bar(app.tabId, { appId: m.appId, state: 'submitted' }); }
       if (m.type === 'jump') for (const f of await inject(app.tabId, true, (l) => globalThis.JobApply.jump(l), [m.label])) if (f.value) break;

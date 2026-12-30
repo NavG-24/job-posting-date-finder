@@ -85,3 +85,34 @@ test('degree and role words', () => {
   assert.ok(fits({ description: 'BS, MS or PhD in computer science' }));
   assert.ok(!fits({ title: 'Legal Program Manager, AI' }));
 });
+test('reads work history', () => {
+  const jobs = M.readJobs(`Sam Rivera
+Professional Experience
+Acme, Inc., Austin, TX  06/2025 - 08/2025
+Software Engineer Intern
+- Built a tool
+that wrapped.
+Example Labs | Jan 2024 – Present
+Research Assistant
+- Helped
+Leadership & Activities
+Robotics Club
+Team Lead (Aug 2023 - May 2024)
+Skills
+Python, 2020 - 2021`);
+  assert.deepEqual(jobs.map((j) => [j.title, j.company, j.location, j.from, j.to, j.current, j.use]), [
+    ['Software Engineer Intern', 'Acme, Inc.', 'Austin, TX', '2025-06', '2025-08', false, true],
+    ['Research Assistant', 'Example Labs', '', '2024-01', '', true, true],
+    ['Team Lead', 'Robotics Club', '', '2023-08', '2024-05', false, false]]);
+  assert.equal(jobs[0].about, '• Built a tool that wrapped.');
+});
+test('picks the degree a company\'s own list means', () => {
+  globalThis.JobApply = { tools: {} }; require('../workday.js');
+  const pick = (list, want) => list[globalThis.JobWorkday.degreeIndex(list, want)];
+  const S = 'Bachelor of Science';
+  assert.equal(pick(['Bachelors (±16 years of education)', 'Masters'], S), 'Bachelors (±16 years of education)');
+  assert.equal(pick(['BA', 'BS', 'MS'], S), 'BS');
+  assert.equal(pick(['Bachelor of Arts', 'Bachelor of Science', 'Master of Science'], S), 'Bachelor of Science');
+  assert.equal(pick(["Associate's Degree", "Bachelor's Degree", "Master's Degree"], S), "Bachelor's Degree");
+  assert.equal(pick(['Associates', 'Masters'], S), undefined, 'never picks a different level');
+});

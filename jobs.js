@@ -136,7 +136,7 @@ function renderApps() {
 }
 
 // ---- Resume and details ----
-const FORM = [['firstName', 'First name'], ['lastName', 'Last name'], ['email', 'Email'], ['phone', 'Phone'], ['city', 'City and state'], ['linkedin', 'LinkedIn'], ['github', 'GitHub'], ['website', 'Website'], ['school', 'School'], ['degree', 'Degree'], ['major', 'Major'], ['gpa', 'GPA'], ['graduation', 'Graduation month', 'month'], ['authorized', 'Authorized to work in the US?', 'yn'], ['sponsorship', 'Need visa sponsorship, now or later?', 'yn']];
+const FORM = [['firstName', 'First name'], ['lastName', 'Last name'], ['email', 'Email'], ['phone', 'Phone'], ['address', 'Street address'], ['city', 'City and state'], ['zip', 'ZIP code'], ['linkedin', 'LinkedIn'], ['github', 'GitHub'], ['website', 'Website'], ['school', 'School'], ['degree', 'Degree'], ['major', 'Major'], ['gpa', 'GPA'], ['schoolStart', 'Started school', 'month'], ['graduation', 'Graduation month', 'month'], ['skillList', 'Skills to list on forms'], ['authorized', 'Authorized to work in the US?', 'yn'], ['sponsorship', 'Need visa sponsorship, now or later?', 'yn']];
 function renderMe() {
   $('resumes').replaceChildren(...S.resumes.map((r) => {
     const pick = el('input', { type: 'radio', name: 'resume', checked: r.id === S.activeResume });
@@ -150,15 +150,30 @@ function renderMe() {
     n.name = k; n.value = S.me[k] || '';
     return el('label', {}, label, n);
   }));
+  renderHistory();
   const skills = profile().skills;
   $('skillsCard').hidden = !skills.length; $('skills').replaceChildren(...skills.map((x) => el('span', { textContent: x })));
   const keys = Object.keys(S.answers).sort();
   $('answers').replaceChildren(...(keys.length ? keys.map((k) => { const x = el('button', { className: 'plain', textContent: 'Forget' }); x.onclick = async () => { delete S.answers[k]; await store.set({ answers: S.answers }); renderMe(); }; return el('li', {}, el('span', {}, `${k}: `, el('strong', { textContent: S.answers[k] })), x); }) : [el('li', { className: 'quiet', textContent: 'None yet.' })]));
 }
+const saveMe = () => store.set({ me: { ...S.me, maxDays: S.prefs.maxDays } });
+function renderHistory() {
+  const jobs = S.me.jobs || [];
+  $('history').replaceChildren(...jobs.map((j, i) => {
+    const input = (k, label, type) => { const n = el('input', { type: type || 'text', value: j[k] || '' }); n.oninput = () => { j[k] = n.value.trim(); saveMe(); }; if (k === 'to') n.disabled = !!j.current; return el('label', {}, label, n); };
+    const tick = (k, label) => { const n = el('input', { type: 'checkbox', checked: !!j[k] }); n.onchange = () => { j[k] = n.checked; if (k === 'current' && n.checked) j.to = ''; saveMe(); renderHistory(); }; return el('label', { className: 'tick' }, n, label); };
+    const about = el('textarea', { rows: 4, value: j.about || '' }); about.oninput = () => { j.about = about.value.trim(); saveMe(); };
+    const del = el('button', { type: 'button', className: 'plain', textContent: 'Remove' }); del.onclick = () => { jobs.splice(i, 1); saveMe(); renderHistory(); };
+    return el('details', { className: 'job', open: !j.title }, el('summary', {}, el('span', { textContent: [j.title || 'New job', j.company].filter(Boolean).join(', ') }), el('small', { textContent: j.use ? 'Added to forms' : 'Not added' })),
+      tick('use', 'Add this job to forms'), el('div', { className: 'grid' }, input('title', 'Job title'), input('company', 'Company'), input('location', 'Location'), tick('current', 'I currently work here'), input('from', 'From', 'month'), input('to', 'To', 'month')),
+      el('label', { className: 'about' }, 'What you did', about), del);
+  }));
+}
 // A new resume fills blanks and replaces what the last resume said, but keeps anything typed by hand
 async function useResume(r) {
   const found = M.readResume(r.text);
   for (const [k] of FORM) if (found[k] && (!S.me[k] || S.me[k] === S.fromResume[k])) S.me[k] = found[k];
+  if (!S.me.jobs || JSON.stringify(S.me.jobs) === JSON.stringify(S.fromResume.jobs)) S.me.jobs = structuredClone(found.jobs);
   S.fromResume = found;
   await store.set({ me: { ...S.me, maxDays: S.prefs.maxDays }, fromResume: found });
   renderMe(); rerank();
@@ -212,12 +227,15 @@ function go(tab) {
   $('details').onchange = () => rerank();
   $('file').onchange = () => addFile($('file').files[0]);
   for (const t of ['dragover', 'dragleave', 'drop']) $('drop').addEventListener(t, (e) => { e.preventDefault(); $('drop').classList.toggle('over', t === 'dragover'); if (t === 'drop') addFile(e.dataTransfer.files[0]); });
+  $('addJob').onclick = () => { S.me.jobs = [...(S.me.jobs || []), { use: true, title: '', company: '', location: '', from: '', to: '', current: false, about: '' }]; saveMe(); renderHistory(); };
+  $('rereadJobs').onclick = () => { S.me.jobs = M.readJobs((resumeNow() || {}).text); saveMe(); renderHistory(); };
   $('search').onclick = search;
   $('more').onclick = () => { shown += 30; renderMatches(); };
   $('batch').lastElementChild.onclick = () => prepare(ranked.filter((j) => picked.has(j.id)));
   for (const b of document.querySelectorAll('nav button')) b.onclick = () => go(b.dataset.tab);
   chrome.storage.onChanged.addListener((c) => { if (c.apps) { S.apps = c.apps.newValue || {}; renderApps(); } if (c.answers) { S.answers = c.answers.newValue || {}; renderMe(); } });
   raw = (S.lastSearch || {}).raw || []; problems = (S.lastSearch || {}).problems || [];
+  if (resumeNow() && !S.me.jobs) await useResume(resumeNow()); // resumes added before work history was read
   renderMe(); renderApps(); rerank();
   const tab = location.hash.slice(1);
   go(['matches', 'apps', 'me'].includes(tab) ? tab : S.resumes.length ? 'matches' : 'me');

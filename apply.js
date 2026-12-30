@@ -57,6 +57,11 @@
     if (auto === 'email' || /^(?:your |confirm |personal )*e-?mail(?: address)?$/.test(l) || n.type === 'email') return me.email;
     if (/country code|extension/.test(l)) return null;
     if (auto === 'tel' || /^(?:your |mobile |cell |primary )*(?:phone|mobile)(?: number)?$/.test(l) || n.type === 'tel') return me.phone;
+    if (/^city$/.test(l)) return (me.city || '').split(',')[0];
+    if (/^(?:state|province|state\s*\/\s*province)$/.test(l)) return stateOf(me.city);
+    if (/^(?:street )?address(?: line)?(?: 1)?$/.test(l)) return me.address;
+    if (/^(?:postal|zip)(?: code)?(?:\s*\/\s*(?:postal|zip)(?: code)?)?$/.test(l)) return me.zip;
+    if (/^phone (?:device )?type$/.test(l)) return 'Mobile';
     if (/linkedin/.test(l)) return me.linkedin;
     if (/github/.test(l)) return me.github;
     if (/portfolio|personal (?:web)?site|^website|other website/.test(l)) return me.website;
@@ -73,6 +78,9 @@
     }
     return null;
   }
+
+  const STATES = 'AL Alabama,AK Alaska,AZ Arizona,AR Arkansas,CA California,CO Colorado,CT Connecticut,DE Delaware,DC District of Columbia,FL Florida,GA Georgia,HI Hawaii,ID Idaho,IL Illinois,IN Indiana,IA Iowa,KS Kansas,KY Kentucky,LA Louisiana,ME Maine,MD Maryland,MA Massachusetts,MI Michigan,MN Minnesota,MS Mississippi,MO Missouri,MT Montana,NE Nebraska,NV Nevada,NH New Hampshire,NJ New Jersey,NM New Mexico,NY New York,NC North Carolina,ND North Dakota,OH Ohio,OK Oklahoma,OR Oregon,PA Pennsylvania,RI Rhode Island,SC South Carolina,SD South Dakota,TN Tennessee,TX Texas,UT Utah,VT Vermont,VA Virginia,WA Washington,WV West Virginia,WI Wisconsin,WY Wyoming'.split(',');
+  const stateOf = (city) => { const c = (String(city || '').match(/,\s*([A-Z]{2})\b/) || [])[1], s = c && STATES.find((x) => x.startsWith(`${c} `)); return s ? s.slice(3) : ''; };
 
   function setValue(n, v) {
     const proto = n instanceof HTMLTextAreaElement ? HTMLTextAreaElement : n instanceof HTMLSelectElement ? HTMLSelectElement : HTMLInputElement;
@@ -120,7 +128,12 @@
   }
 
   // Every question on the page, one entry per group of radio buttons
+  const wd = () => globalThis.JobWorkday && globalThis.JobWorkday.active() ? globalThis.JobWorkday : null;
   function questions() {
+    if (wd()) return wd().questions();
+    return plainQuestions();
+  }
+  function plainQuestions() {
     const seen = new Set(), out = [];
     for (const n of document.querySelectorAll('input, textarea, select')) {
       if (/^(?:hidden|submit|button|reset|image|search)$/.test(n.type) || n.disabled || n.closest('#job-draft-bar')) continue;
@@ -143,6 +156,7 @@
     return out;
   }
   function valueOf(q) {
+    if (q.value) return q.value();
     if (q.kind === 'radio' || (q.kind === 'checkbox' && q.all)) return q.all.filter((x) => x.checked).map((x) => labelOf(x)).join(', ');
     if (q.kind === 'checkbox') return q.n.checked ? 'Yes' : '';
     if (q.kind === 'file') return q.n.files.length ? q.n.files[0].name : q.n.dataset.jobDraft || '';
@@ -158,10 +172,10 @@
 
   async function fill({ allow, me, resume, letter, answers }) {
     if (!okHere(allow)) return { filled: 0, fields: 0, missing: [], canSubmit: false, done: false };
-    let filled = 0;
+    let filled = wd() ? await wd().fill(me, resume) : 0;
     for (const q of questions()) {
       const { n, label } = q;
-      if (!n.isConnected || valueOf(q) || (q.kind === 'text' && hiddenTrap(n))) continue;
+      if (q.own || !n.isConnected || valueOf(q) || (q.kind === 'text' && hiddenTrap(n))) continue;
       if (q.kind === 'file') {
         const about = `${label} ${n.name} ${n.id} ${n.closest('[class*="resume" i], [data-qa*="resume" i]') ? 'resume' : ''}`;
         if (!resume || /cover/i.test(about) || !/resume|résumé|\bcv\b/i.test(about)) continue;
@@ -185,7 +199,8 @@
       } else if (q.kind === 'select') {
         const o = [...n.options].find((x) => x.value && same(x.textContent, want));
         if (o) { setValue(n, o.value); filled++; }
-      } else if (q.kind === 'combo') { if (await pick(n, want)) filled++; }
+      } else if (q.kind === 'menu') { if (await wd().choose(n, (list) => list.findIndex((t) => same(t, want) || (want === 'Mobile' && /mobile|cell/i.test(t))))) filled++; }
+      else if (q.kind === 'combo') { if (await pick(n, want)) filled++; }
       else { setValue(n, want); filled++; }
     }
     return { filled, ...check() };
@@ -193,29 +208,31 @@
 
   const BAD_BUTTON = /search|subscribe|sign ?in|log ?in|sign ?up|newsletter|upload|attach|add another|linkedin|indeed/i;
   function submitButton() {
+    if (wd()) return wd().submitButton();
     const form = document.querySelector('input[type="file"], input[type="email"]')?.closest('form');
     const all = [...document.querySelectorAll('button, input[type="submit"], [role="button"]')].filter((b) => visible(b) && !b.closest('#job-draft-bar'));
     const text = (b) => clean(b.textContent || b.value || b.getAttribute('aria-label'));
     return all.find((b) => /^(?:submit(?: (?:my |your )?application| now)?|send (?:my )?application|apply(?: now)?|submit & apply)$/i.test(text(b)) && (b.type === 'submit' || /submit|send/i.test(text(b))))
       || all.find((b) => form && form.contains(b) && b.type === 'submit' && !BAD_BUTTON.test(text(b)) && !/next|continue/i.test(text(b))) || null;
   }
+  const nameOf = (q) => (q.where ? `${q.where}: ${q.label}` : q.label).slice(0, 120);
   function check(allow) {
     if (!okHere(allow)) return { fields: 0, missing: [], canSubmit: false, done: false };
     const qs = questions(), empty = qs.filter((q) => q.required && !valueOf(q));
-    return { fields: qs.length, missing: empty.map((q) => q.label.slice(0, 120)), canSubmit: !!submitButton() && qs.length > 1, done: confirmed() };
+    return { fields: qs.length, missing: empty.map((q) => nameOf(q)), canSubmit: !!submitButton() && (!!wd() || qs.length > 1), done: confirmed() };
   }
   // Answers the person gave by hand, kept for the next form
   function learn(me) {
     const out = {};
     for (const q of questions()) {
       const v = valueOf(q), l = q.label.toLowerCase();
-      if (!v || v.length > 80 || l.length < 6 || !/^(?:text|radio|select|combo)$/.test(q.kind) || q.n instanceof HTMLTextAreaElement || isPrivate(l) || ONE_OFF.test(l) || answerFor(q.label, q.n, me)) continue;
+      if (!v || v.length > 80 || l.length < 6 || !/^(?:text|radio|select|combo|menu)$/.test(q.kind) || q.n instanceof HTMLTextAreaElement || q.own || isPrivate(l) || ONE_OFF.test(l) || answerFor(q.label, q.n, me)) continue;
       out[l] = v;
     }
     return out;
   }
   function jump(label) {
-    const q = questions().find((x) => x.required && !valueOf(x) && (!label || x.label.slice(0, 120) === label));
+    const q = questions().find((x) => x.required && !valueOf(x) && (!label || nameOf(x) === label));
     if (!q) return false;
     (q.n.closest('fieldset, label, div') || q.n).scrollIntoView({ block: 'center', behavior: 'smooth' });
     q.n.focus({ preventScroll: true });
@@ -228,8 +245,19 @@
   }
 
   // ---- Approval bar, top page only ----
-  let bar;
+  let bar, watching;
+  // Workday swaps its steps without loading a page, so each new step has to be noticed here
+  function watch(appId) {
+    if (watching || !wd()) return;
+    let last = wd().step(), next = '';
+    watching = setInterval(() => {
+      const now = wd() ? wd().step() : '';
+      if (now && now !== last && now === next) { last = now; showBar({ appId, state: 'filling' }); try { chrome.runtime.sendMessage({ type: 'step', appId }); } catch { clearInterval(watching); } }
+      next = now;
+    }, 700);
+  }
   function showBar(s) {
+    watch(s.appId);
     if (!bar || !bar.host.isConnected) {
       const host = document.createElement('div');
       host.id = 'job-draft-bar';
@@ -243,13 +271,14 @@
     const button = (text, cls, act) => { const b = el('button', { textContent: text, className: cls }); b.addEventListener('click', (e) => { if (e.isTrusted) { b.disabled = true; act(); } }); return b; };
     const css = el('style', { textContent: `:host{all:initial}section{position:fixed;z-index:2147483647;left:50%;bottom:16px;transform:translateX(-50%);width:min(680px,calc(100vw - 24px));box-sizing:border-box;padding:14px 16px;border-radius:12px;background:#124430;border-top:5px solid #ff5c86;color:#f2f7f4;font:14px/1.45 system-ui,sans-serif;box-shadow:0 8px 30px #0006}h2{font-size:16px;margin:0 0 2px;font-weight:800;letter-spacing:.04em;text-transform:uppercase}p{margin:0;color:#c4d3cb}.warn{color:#ffc2d1}ul{margin:8px 0 0;padding:0;list-style:none;display:flex;flex-wrap:wrap;gap:6px;max-height:96px;overflow:auto}li button{background:#1f5c42;color:#f2f7f4;border:0;border-radius:6px;padding:5px 9px;font:inherit;font-size:13px;text-align:left}div{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px}.go,.alt{font:inherit;font-weight:600;border-radius:8px;padding:9px 14px;border:1px solid #7fd0aa}.go{background:#ff5c86;border-color:#ff5c86;color:#2b0511}.alt{background:none;color:#cfeadd}button{cursor:pointer}button:disabled{opacity:.55;cursor:default}button:focus-visible{outline:2px solid #fff;outline-offset:2px}` });
     const kids = [];
-    if (s.state === 'submitted') kids.push(el('h2', { textContent: 'Application submitted' }), el('p', { textContent: 'The site confirmed it. It is marked as submitted in your list.' }));
+    if (s.state === 'filling') kids.push(el('h2', { textContent: 'Filling in this page…' }), el('p', { textContent: 'This can take up to a minute. Please don’t press anything on the page yet.' }));
+    else if (s.state === 'submitted') kids.push(el('h2', { textContent: 'Application submitted' }), el('p', { textContent: 'The site confirmed it. It is marked as submitted in your list.' }));
     else if (s.state === 'sent') kids.push(el('h2', { textContent: 'Submit pressed' }), el('p', { textContent: 'The site has not confirmed it yet. If it shows an error or a “not a robot” check, finish that here.' }),
       el('div', {}, button('It went through', 'go', () => send('markSubmitted')), button('Back to the draft', 'alt', () => send('refill'))));
     else {
       const m = s.missing || [];
-      kids.push(el('h2', { textContent: !s.fields ? 'No form on this page yet' : m.length ? `Draft ready, ${m.length} required ${m.length === 1 ? 'answer needs' : 'answers need'} you` : 'Draft ready for your approval' }),
-        el('p', { textContent: !s.fields ? 'Open the site’s application form (sign in if it asks), then press Fill this page.' : s.canSubmit ? 'Check the answers above. Nothing is sent until you approve.' : 'Check the answers, then use the site’s own button to go to the next page.' }));
+      kids.push(el('h2', { textContent: !s.fields && !s.canSubmit ? 'No form on this page yet' : m.length ? `Draft ready, ${m.length} required ${m.length === 1 ? 'answer needs' : 'answers need'} you` : s.canSubmit ? 'Draft ready for your approval' : 'This page is ready to check' }),
+        el('p', { textContent: !s.fields && !s.canSubmit ? 'Open the site’s application form (sign in if it asks), then press Fill this page.' : s.canSubmit ? 'Check the answers above. Nothing is sent until you approve.' : 'Check the answers, then use the site’s own button to go to the next page.' }));
       if (s.warning) kids.push(el('p', { className: 'warn', textContent: s.warning }));
       if (m.length) kids.push(el('ul', {}, ...m.slice(0, 12).map((t) => { const b = el('button', { textContent: t }); b.addEventListener('click', () => send('jump', { label: t })); return el('li', {}, b); })));
       const row = el('div');
@@ -261,5 +290,5 @@
     bar.shadow.replaceChildren(css, el('section', { role: 'region', ariaLabel: 'Job application draft', ariaLive: 'polite' }, ...kids));
   }
 
-  globalThis.JobApply = { fill, check, learn, jump, submit, confirmed, showBar };
+  globalThis.JobApply = { tools: { clean, visible, sleep, labelOf, setValue, isRequired, plainQuestions }, fill, check, learn, jump, submit, confirmed, showBar };
 })();

@@ -39,6 +39,51 @@
   }
 
   const MONTHS = ['jan', 'feb', 'mar', 'apr', 'may', 'jun', 'jul', 'aug', 'sep', 'oct', 'nov', 'dec'];
+  const DATE = '(?:(?:jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\\.?,?\\s+20\\d\\d|\\d{1,2}/20\\d\\d)';
+  const RANGE = `[\\[(]?\\s*(${DATE})\\s*(?:[-–—]|to)\\s*(${DATE}|present|current|now|ongoing)\\s*[\\])]?`;
+  const stamp = (s) => {
+    const y = (s.match(/20\d\d/) || [])[0], m = /^\d/.test(s) ? parseInt(s, 10) : MONTHS.indexOf(s.slice(0, 3).toLowerCase()) + 1;
+    return y && m ? `${y}-${String(m).padStart(2, '0')}` : '';
+  };
+  const BULLET = /^[•●▪◦‣∙·*-]\s*/;
+  const TITLE = /\b(?:intern|engineer|developer|assistant|manager|analyst|staff|lead|leader|technician|specialist|consultant|researcher|tutor|associate|fellow|designer|scientist|coordinator|representative|president|programmer|administrator|director|officer|volunteer|mentor|instructor|co-?op|trainee|ambassador|treasurer|secretary|captain|cashier|server|barista)\b/i;
+  const HEADING = /^(?:(?:professional|work|relevant|industry|other|leadership|campus|research|technical|additional|extracurricular|volunteer)\s+(?:& |and )?)*(experience|employment|work history|involvement|leadership|activities|education|projects?|certifications?|skills|awards|honou?rs|publications|coursework|summary|interests|volunteering)(?:\s*(?:&|and|\/)\s*[a-z ]+)?:?$/i;
+  // Work history, newest first as the resume has it. Campus roles are listed too but left unticked.
+  function readJobs(text) {
+    const out = [];
+    let section = '', head = [], job = null;
+    const lines = String(text || '').split('\n').map((l) => l.trim()).filter(Boolean), range = new RegExp(RANGE, 'i');
+    for (let i = 0; i < lines.length; i++) {
+      const l = lines[i], h = l.match(HEADING);
+      if (h) { section = /experience|employment|work history/i.test(l) ? 'work' : /involvement|leadership|activities|volunteering/i.test(l) ? 'campus' : ''; head = []; job = null; continue; }
+      if (!section) continue;
+      const dates = l.match(range);
+      if (dates) {
+        const own = l.replace(dates[0], ' ').replace(/\s{2,}/g, ' ').replace(/[\s|,–—-]+$/, '').trim();
+        let above = head.pop() || '';
+        // Some resumes put the employer and dates first and the title on the next line
+        if (!above && lines[i + 1] && !BULLET.test(lines[i + 1]) && !range.test(lines[i + 1]) && (TITLE.test(lines[i + 1]) || !TITLE.test(own))) above = lines[++i];
+        let title = own, company = above;
+        if (above && TITLE.test(above) && !TITLE.test(own)) [title, company] = [above, own];
+        if (!above) { const m = own.match(/^(.+?)(?:\s+at\s+|\s[|–—-]\s|,\s)(.+)$/); if (m) [title, company] = TITLE.test(m[2]) && !TITLE.test(m[1]) ? [m[2], m[1]] : [m[1], m[2]]; }
+        let place = '';
+        const split = (s) => { const m = s.match(/^(.*?)\s*(?:\s[–—|-]\s|[–—|-]\s|,\s)\s*([A-Z][\w.' ]+,\s*[A-Z]{2}(?:,\s*[\w. ]+)?|Remote)$/); if (m) place = m[2]; return (m ? m[1] : s).replace(/\[([^\]]+)\]/g, '($1)').trim(); };
+        company = split(company); title = split(title);
+        const now = !/\d/.test(dates[2]);
+        out.push(job = { use: section === 'work', title, company, location: place, from: stamp(dates[1]), to: now ? '' : stamp(dates[2]), current: now, about: '' });
+        head = [];
+      } else if (BULLET.test(l)) { if (job) job.about += `${job.about ? '\n' : ''}• ${l.replace(BULLET, '')}`; }
+      // A line with no bullet is the next employer if dates follow it, otherwise the end of a wrapped line
+      else if (job && job.about && (/^[a-z]|[.;,]$/.test(l) || !(lines[i + 1] && !BULLET.test(lines[i + 1]) && range.test(lines[i + 1])))) job.about += ` ${l}`;
+      else head.push(l);
+    }
+    return out;
+  }
+  // Skills for forms: the ones the resume's own skills section names come first
+  function listed(text) {
+    const own = (String(text).match(/\n\s*(?:technical )?skills\b[^\n]*\n([\s\S]*)$/i) || [])[1] || '', first = skillsIn(own);
+    return [...first, ...skillsIn(text).filter((s) => !first.includes(s))].slice(0, 15);
+  }
   // Best guesses to pre-fill the details form. The person checks them there before anything uses them.
   function readResume(text) {
     const t = String(text || ''), lines = t.split('\n').map((l) => l.trim()).filter(Boolean);
@@ -51,6 +96,7 @@
     const grad = [...edu.split(/\n\s*(?:professional |work )?experience\b/i)[0].matchAll(/\b(jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\.?\s+(20\d\d)\b/gi)]
       .map((m) => `${m[2]}-${String(MONTHS.indexOf(m[1].toLowerCase()) + 1).padStart(2, '0')}`).sort().pop() || '';
     const school = (edu.split('\n').map((l) => l.trim()).find((l) => /\b(?:university|college|institute|school)\b/i.test(l)) || '').split(/\s+[-–|,]\s*|-\s|,\s/)[0].trim();
+    const starts = [...edu.split(/\n\s*(?:professional |work )?experience\b/i)[0].matchAll(new RegExp(RANGE, 'gi'))].map((m) => stamp(m[1])).filter(Boolean).sort();
     const citizen = /\b(?:u\.?s\.?|united states)\s+citizen\b/i.test(t);
     return {
       firstName: words[0] || '', lastName: words.length > 1 ? words[words.length - 1] : '',
@@ -58,7 +104,7 @@
       city: one(/\b[A-Z][A-Za-z.]+(?: [A-Z][A-Za-z.]+){0,2}, [A-Z]{2}\b/),
       linkedin: linkedin && `https://${linkedin.replace(/^www\./i, 'www.')}`, github: github && `https://${github}`, website: '',
       school, degree: one(/\b(?:Bachelor|Master)(?:'s)?(?: of [A-Z][a-z]+)?|\bPh\.?D\b/), major: one(/\b(?:Bachelor|Master)[^\n]*?(?:\s[-–]\s|\bin\s|,\s)([A-Z][A-Za-z&]+(?: [A-Z&][A-Za-z]*){0,3})/, 1).trim(),
-      gpa: one(/\bGPA:?\s*([0-4]\.\d{1,2})/i, 1), graduation: grad,
+      gpa: one(/\bGPA:?\s*([0-4]\.\d{1,2})/i, 1), graduation: grad, schoolStart: starts[0] || '', jobs: readJobs(t), skillList: listed(t).join(', '),
       // Only what the resume states. Anything else stays blank for the person to answer.
       authorized: citizen ? 'Yes' : '', sponsorship: citizen ? 'No' : '',
     };
@@ -222,5 +268,5 @@
       'I would welcome the chance to talk about the role. Thank you for your time.', [me.firstName, me.lastName].filter(Boolean).join(' ')].join('\n\n');
   }
 
-  root.JobMatch = { inUS, yearsAsked, SKILLS, FIELDS, skillsIn, fieldStrength, readResume, score, rank, key, applyUrl, boardFrom, boardUrl, fromBoard, fromWorkday, detail, daysAgo, leverText, plain, letter };
+  root.JobMatch = { inUS, yearsAsked, SKILLS, FIELDS, skillsIn, fieldStrength, readResume, readJobs, score, rank, key, applyUrl, boardFrom, boardUrl, fromBoard, fromWorkday, detail, daysAgo, leverText, plain, letter };
 })(typeof globalThis !== 'undefined' ? globalThis : this);

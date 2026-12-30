@@ -70,3 +70,6 @@ summary { cursor: pointer; font-weight: 700; color: var(--btn); width: fit-conte
 }
 @media (prefers-reduced-motion: no-preference) { .go, .alt { transition: translate .12s; } .go:active, .alt:active { translate: 0 1px; } }
 #queue .card.empty { display: block; }
+
+.job { border-top: 1.5px solid var(--line); padding: 12px 0; } .job summary span { font-weight: 600; } .job summary small { margin-left: 10px; opacity: .75; }
+.job .tick { display: flex; gap: 8px; align-items: center; margin-top: 10px; font-size: 15px; } .job .grid .tick input { width: auto; margin: 0; } .job .about { display: block; margin: 14px 0 8px; font-size: 15px; font-weight: 600; } .job textarea { display: block; width: 100%; margin-top: 4px; font-weight: 400; }

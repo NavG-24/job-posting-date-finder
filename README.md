@@ -28,7 +28,7 @@ Click the icon, then **Find matching jobs**.
 2. **Matches**: set roles, posting age, experience, places and remote, then press **Find jobs**. It checks each company's own careers site, one by one. Open **Companies searched** to add or remove companies. Tick the ones you like and press **Prepare applications**.
 3. **Applications**: each form opens in its own tab, filled in. Answer what's left, then press **Approve and submit** on the page. Nothing is submitted without that click.
 
-It leaves these for you: gender, race, veteran and disability questions, consent boxes, essays, passwords, and "not a robot" checks. On sites that need an account, such as Workday, sign in first and press **Fill this page** on each step.
+It leaves these for you: gender, race, veteran and disability questions, consent boxes, essays, passwords, and "not a robot" checks. On Workday, sign in first. Each step then fills itself as you reach it, including your work history, education, skills, resume and websites. Check the jobs under **Work history** first; only ticked ones are added.
 
 Your resume, details and answers stay in your browser. They go to a company's site only when a draft is filled in there.
 
@@ -52,7 +52,7 @@ The date check runs only when you click it. Nothing is collected.
 
 ## Tests
 
-`node --test test/unit.test.js test/match.test.js test/sites.test.js` checks the date and matching logic. `test/apply.e2e.js` drafts and submits applications on sample forms. `node test/e2e.js` runs the extension in Chromium and needs Playwright.
+`node --test test/unit.test.js test/match.test.js test/sites.test.js` checks the date and matching logic. `test/workday.e2e.js` goes through a Workday-style application, and `test/apply.e2e.js` drafts and submits applications on sample forms. `node test/e2e.js` runs the extension in Chromium and needs Playwright.
 
 ## Author
 
