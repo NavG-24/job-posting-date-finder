@@ -102,6 +102,7 @@
       firstName: words[0] || '', lastName: words.length > 1 ? words[words.length - 1] : '',
       email: one(/[\w.+-]+@[\w-]+(?:\.[\w-]+)+/), phone: one(/(?:\+?\d{1,2}[\s.-]?)?\(?\d{3}\)?[\s.-]?\d{3}[\s.-]?\d{4}\b/).trim(),
       city: one(/\b[A-Z][A-Za-z.]+(?: [A-Z][A-Za-z.]+){0,2}, [A-Z]{2}\b/),
+      country: /\b[A-Z][A-Za-z.]+, (?:A[KLRZ]|C[AOT]|D[CE]|FL|GA|HI|I[ADLN]|K[SY]|LA|M[ADEINOST]|N[CDEHJMVY]|O[HKR]|PA|RI|S[CD]|T[NX]|UT|V[AT]|W[AIVY])\b/.test(t.slice(0, 400)) ? 'United States' : '',
       linkedin: linkedin && `https://${linkedin.replace(/^www\./i, 'www.')}`, github: github && `https://${github}`, website: '',
       school, degree: one(/\b(?:Bachelor|Master)(?:'s)?(?: of [A-Z][a-z]+)?|\bPh\.?D\b/), major: one(/\b(?:Bachelor|Master)[^\n]*?(?:\s[-–]\s|\bin\s|,\s)([A-Z][A-Za-z&]+(?: [A-Z&][A-Za-z]*){0,3})/, 1).trim(),
       gpa: one(/\bGPA:?\s*([0-4]\.\d{1,2})/i, 1), graduation: grad, schoolStart: starts[0] || '', jobs: readJobs(t), skillList: listed(t).join(', '),

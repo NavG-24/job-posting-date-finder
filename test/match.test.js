@@ -19,6 +19,7 @@ const fits = (o, m) => !!M.score(job(o), me(m), now);
 test('reads details from a resume', () => {
   const r = M.readResume(RESUME);
   assert.deepEqual([r.firstName, r.lastName, r.email, r.city, r.school, r.major, r.graduation, r.authorized, r.sponsorship], ['Sam', 'Rivera', 'sam@example.com', 'Springfield, IL', 'Example University', 'Computer Engineering', '2027-05', 'Yes', 'No']);
+  assert.equal(r.country, 'United States'); assert.equal(M.readResume('Sam Rivera\nBangalore, KA, India').country, '');
   assert.equal(M.readResume('Sam Rivera\nPython').authorized, '', 'never assumes work authorization');
 });
 test('short skill names', () => {

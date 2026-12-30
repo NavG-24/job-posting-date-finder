@@ -61,6 +61,7 @@
     if (/^(?:state|province|state\s*\/\s*province)$/.test(l)) return stateOf(me.city);
     if (/^(?:street )?address(?: line)?(?: 1)?$/.test(l)) return me.address;
     if (/^(?:postal|zip)(?: code)?(?:\s*\/\s*(?:postal|zip)(?: code)?)?$/.test(l)) return me.zip;
+    if (isCountry(l)) return countryOf(me);
     if (/^phone (?:device )?type$/.test(l)) return 'Mobile';
     if (/linkedin/.test(l)) return me.linkedin;
     if (/github/.test(l)) return me.github;
@@ -82,6 +83,11 @@
   const STATES = 'AL Alabama,AK Alaska,AZ Arizona,AR Arkansas,CA California,CO Colorado,CT Connecticut,DE Delaware,DC District of Columbia,FL Florida,GA Georgia,HI Hawaii,ID Idaho,IL Illinois,IN Indiana,IA Iowa,KS Kansas,KY Kentucky,LA Louisiana,ME Maine,MD Maryland,MA Massachusetts,MI Michigan,MN Minnesota,MS Mississippi,MO Missouri,MT Montana,NE Nebraska,NV Nevada,NH New Hampshire,NJ New Jersey,NM New Mexico,NY New York,NC North Carolina,ND North Dakota,OH Ohio,OK Oklahoma,OR Oregon,PA Pennsylvania,RI Rhode Island,SC South Carolina,SD South Dakota,TN Tennessee,TX Texas,UT Utah,VT Vermont,VA Virginia,WA Washington,WV West Virginia,WI Wisconsin,WY Wyoming'.split(',');
   const stateOf = (city) => { const c = (String(city || '').match(/,\s*([A-Z]{2})\b/) || [])[1], s = c && STATES.find((x) => x.startsWith(`${c} `)); return s ? s.slice(3) : ''; };
 
+  const isCountry = (label) => /^(?:country(?:\s*\/\s*(?:region|territory))?|country of residence|(?:what|which) country (?:do you|are you) .*(?:live|reside|located|based).*)$/i.test(label);
+  const countryOf = (me) => me.country || (stateOf(me.city) ? 'United States' : '');
+  const US = /^(?:the )?(?:united states(?: of america)?|u\.?s\.?(?:a\.?)?)(?: \((?:usa?|\+1)\)| \+1)?$/i;
+  const corrected = new Set(); // questions whose starting country was already changed once; after that the person's choice stands
+
   function setValue(n, v) {
     const proto = n instanceof HTMLTextAreaElement ? HTMLTextAreaElement : n instanceof HTMLSelectElement ? HTMLSelectElement : HTMLInputElement;
     n.focus({ preventScroll: true });
@@ -92,6 +98,7 @@
   }
   const same = (option, want) => {
     const o = clean(option).toLowerCase(), w = String(want).toLowerCase();
+    if (US.test(w)) return US.test(o); // not the Minor Outlying Islands
     return o === w || (/^(?:yes|no)$/.test(w) ? new RegExp(`^${w}\\b`).test(o) : o.startsWith(`${w},`) || o.startsWith(`${w} `) || (/^bachelor|^master/.test(w) && o.startsWith(w.slice(0, 6))));
   };
   const isCombo = (n) => n.getAttribute('role') === 'combobox' || /^(?:listbox|true)$/.test(n.getAttribute('aria-haspopup') || '');
@@ -175,7 +182,10 @@
     let filled = wd() ? await wd().fill(me, resume) : 0;
     for (const q of questions()) {
       const { n, label } = q;
-      if (q.own || !n.isConnected || valueOf(q) || (q.kind === 'text' && hiddenTrap(n))) continue;
+      // Sites often start on the country they think the visitor is in
+      const wrongCountry = isCountry(label) && valueOf(q) && countryOf(me) && !same(valueOf(q), countryOf(me)) && !corrected.has(label);
+      if (isCountry(label)) corrected.add(label);
+      if (q.own || !n.isConnected || (valueOf(q) && !wrongCountry) || (q.kind === 'text' && hiddenTrap(n))) continue;
       if (q.kind === 'file') {
         const about = `${label} ${n.name} ${n.id} ${n.closest('[class*="resume" i], [data-qa*="resume" i]') ? 'resume' : ''}`;
         if (!resume || /cover/i.test(about) || !/resume|résumé|\bcv\b/i.test(about)) continue;
@@ -290,5 +300,5 @@
     bar.shadow.replaceChildren(css, el('section', { role: 'region', ariaLabel: 'Job application draft', ariaLive: 'polite' }, ...kids));
   }
 
-  globalThis.JobApply = { tools: { clean, visible, sleep, labelOf, setValue, isRequired, plainQuestions }, fill, check, learn, jump, submit, confirmed, showBar };
+  globalThis.JobApply = { tools: { clean, visible, sleep, labelOf, setValue, isRequired, plainQuestions, same, isCountry, countryOf, US, corrected }, fill, check, learn, jump, submit, confirmed, showBar };
 })();

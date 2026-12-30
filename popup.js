@@ -85,13 +85,18 @@ async function checkArchive(url) {
 
 $('matches').addEventListener('click', () => chrome.tabs.create({ url: 'jobs.html' }));
 // Drafts an application on the page that is open now, for jobs found elsewhere
-async function offerFill(tabId, page, title) {
+let jobTitle = '';
+async function offerFill(tabId, page) {
   const { resumes = [], activeResume, apps = {} } = await chrome.storage.local.get(['resumes', 'activeResume', 'apps']);
-  if (!resumes.length) return;
   $('fillHere').hidden = false;
+  if (!resumes.length) {
+    $('fillHere').lastChild.textContent = 'Add your resume to fill this';
+    $('fillHere').addEventListener('click', () => chrome.tabs.create({ url: 'jobs.html#me' }));
+    return;
+  }
   $('fillHere').addEventListener('click', async () => {
     const mine = Object.values(apps).find((a) => a.tabId === tabId), id = mine ? mine.id : JobMatch.key(page);
-    if (!apps[id]) apps[id] = { id, title: title || page.titles.find(Boolean) || 'Job', company: new URL(page.url).hostname.replace(/^www\./, ''), url: page.url, applyUrl: page.url, resumeId: activeResume, letter: '', created: Date.now() };
+    if (!apps[id]) apps[id] = { id, title: jobTitle || page.titles.find(Boolean) || 'Job', company: new URL(page.url).hostname.replace(/^www\./, ''), url: page.url, applyUrl: page.url, resumeId: activeResume, letter: '', created: Date.now() };
     Object.assign(apps[id], { tabId, status: 'review' });
     await chrome.storage.local.set({ apps });
     chrome.runtime.sendMessage({ type: 'fillHere', appId: id, tabId });
@@ -105,9 +110,10 @@ async function offerFill(tabId, page, title) {
     const tabId = forced || (await chrome.tabs.query({ active: true, currentWindow: true }))[0].id;
     const run = async (func, args = []) => (await chrome.scripting.executeScript({ target: { tabId }, func, args }))[0].result;
     const page = await run(collect);
+    await offerFill(tabId, page); // before the date check, which can take a few seconds
     const found = await JobDate.find(page, api, (path) => run(pageJson, [path]));
+    jobTitle = found.title || '';
     render(found);
-    await offerFill(tabId, page, found.title);
     $('archive').hidden = false;
     $('archive').addEventListener('click', () => checkArchive(page.url));
   } catch {

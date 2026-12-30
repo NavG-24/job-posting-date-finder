@@ -2,7 +2,7 @@
 // and work history entered one job at a time. Loaded after apply.js, in the same page.
 (() => {
   if (globalThis.JobWorkday || !globalThis.JobApply) return;
-  const { clean, visible, sleep, labelOf, setValue, plainQuestions } = globalThis.JobApply.tools;
+  const { clean, visible, sleep, labelOf, setValue, plainQuestions, same, isCountry, countryOf, US, corrected } = globalThis.JobApply.tools;
   const $$ = (sel, root = document) => [...root.querySelectorAll(sel)];
   const auto = (id) => `[data-automation-id="${id}"]`;
   const text = (n) => clean(n && n.textContent);
@@ -174,6 +174,19 @@
   async function fill(me, resume) {
     let n = 0;
     if ($$('input[type="password"]').some(visible)) return 0;
+    // Country goes first: changing it redraws the address questions
+    const home = countryOf(me), where = questions().find((q) => q.kind === 'menu' && isCountry(q.label));
+    if (home && where && !corrected.has('workday country')) {
+      corrected.add('workday country'); corrected.add(where.label);
+      if (!same(where.value(), home) && await choose(where.n, (list) => list.findIndex((t) => same(t, home)))) { n++; await sleep(1200); }
+    }
+    // The dialling code follows the phone number: a US number has ten digits, with or without +1
+    const dial = questions().find((q) => q.kind === 'list' && /country.*phone|phone.*country/i.test(q.label));
+    if (dial && US.test(home) && /^(?:\+?1)?\d{10}$/.test(String(me.phone || '').replace(/[^\d+]/g, '')) && !corrected.has('workday dial')) {
+      corrected.add('workday dial');
+      const box = dial.n.closest('[data-automation-id^="formField-"]') || dial.n.parentElement.parentElement;
+      if (!US.test(dial.value()) && await search(box, 'United States of America', false)) n++;
+    }
     const jobs = (me.jobs || []).filter((j) => j.use && j.title && j.company);
     n += await each('work experience', /^work experience$/i, jobs, { key: 'title', re: /^job title/i, also: { key: 'company', re: /^company/i } }, async (j, f) => {
       let c = await put(f(/^job title/i), j.title) + await put(f(/^company/i), j.company) + await put(f(/^location/i), j.location);

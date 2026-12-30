@@ -136,7 +136,7 @@ function renderApps() {
 }
 
 // ---- Resume and details ----
-const FORM = [['firstName', 'First name'], ['lastName', 'Last name'], ['email', 'Email'], ['phone', 'Phone'], ['address', 'Street address'], ['city', 'City and state'], ['zip', 'ZIP code'], ['linkedin', 'LinkedIn'], ['github', 'GitHub'], ['website', 'Website'], ['school', 'School'], ['degree', 'Degree'], ['major', 'Major'], ['gpa', 'GPA'], ['schoolStart', 'Started school', 'month'], ['graduation', 'Graduation month', 'month'], ['skillList', 'Skills to list on forms'], ['authorized', 'Authorized to work in the US?', 'yn'], ['sponsorship', 'Need visa sponsorship, now or later?', 'yn']];
+const FORM = [['firstName', 'First name'], ['lastName', 'Last name'], ['email', 'Email'], ['phone', 'Phone'], ['address', 'Street address'], ['city', 'City and state'], ['zip', 'ZIP code'], ['country', 'Country you live in'], ['linkedin', 'LinkedIn'], ['github', 'GitHub'], ['website', 'Website'], ['school', 'School'], ['degree', 'Degree'], ['major', 'Major'], ['gpa', 'GPA'], ['schoolStart', 'Started school', 'month'], ['graduation', 'Graduation month', 'month'], ['skillList', 'Skills to list on forms'], ['authorized', 'Authorized to work in the US?', 'yn'], ['sponsorship', 'Need visa sponsorship, now or later?', 'yn']];
 function renderMe() {
   $('resumes').replaceChildren(...S.resumes.map((r) => {
     const pick = el('input', { type: 'radio', name: 'resume', checked: r.id === S.activeResume });

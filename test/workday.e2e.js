@@ -33,9 +33,27 @@ const URL_ = 'https://demo.wd5.myworkdayjobs.com/en-US/Careers/job/Austin/Softwa
   w.on('console', (x) => console.log('SW', x.text()));
   const p = await c.newPage(); p.on('pageerror', (e) => errs.push(e.message));
   await p.goto(`chrome-extension://${id}/jobs.html`);
+  // The popup always offers filling; without a resume it leads to the page that adds one
+  const popup = async () => {
+    const page = await c.newPage(); await page.goto(URL_);
+    const tab = await w.evaluate(async () => (await chrome.tabs.query({})).filter((t) => (t.url || '').includes('demo.wd5')).pop().id);
+    const pop = await c.newPage(); await pop.setViewportSize({ width: 380, height: 480 }); await pop.goto(`chrome-extension://${id}/popup.html?tab=${tab}`);
+    await pop.waitForSelector('#fillHere:not([hidden])'); await pop.waitForSelector('#out h1');
+    return { page, pop, text: (await pop.textContent('#fillHere')).trim() };
+  };
+  let x = await popup();
+  assert.equal(x.text, 'Add your resume to fill this'); await x.pop.screenshot({ path: '/tmp/pop1.png' });
+  const [added] = await Promise.all([c.waitForEvent('page'), x.pop.click('#fillHere')]); await added.waitForSelector('#me:not([hidden])');
+  for (const y of [added, x.pop, x.page]) await y.close();
   await p.setInputFiles('#file', { name: 'Sam Resume.txt', mimeType: 'text/plain', buffer: Buffer.from(RESUME) });
   await p.waitForFunction(() => /now used/.test(document.querySelector('#fileMsg').textContent));
   assert.equal(await p.locator('#history .job').count(), 3);
+  x = await popup();
+  assert.equal(x.text, 'Fill this application');
+  await x.pop.screenshot({ path: '/tmp/pop2.png' });
+  await x.pop.click('#fillHere').catch(() => {});
+  await x.page.waitForFunction(() => window.V['name--firstName'] === 'Sam', null, { timeout: 20000 });
+  await x.page.waitForTimeout(3000); if (!x.pop.isClosed()) await x.pop.close(); await x.page.close();
   await p.locator('#history .job summary').first().click();
   await p.locator('#historyCard').screenshot({ path: '/tmp/w0.png' });
   await p.evaluate(async (url) => {
@@ -54,6 +72,10 @@ const URL_ = 'https://demo.wd5.myworkdayjobs.com/en-US/Careers/job/Austin/Softwa
   let t = await settled('My Information'), v = await V();
   console.log(t, v);
   assert.equal(v['name--firstName'], 'Sam'); assert.equal(v['address--city'], 'Springfield'); assert.equal(v['address--state'], 'Illinois'); assert.equal(v['phone--type'], 'Home Cellular');
+  assert.equal(v['country--country'], 'United States of America'); assert.equal(v['phone--code'], 'United States of America (+1)');
+  // A country the person then picks by hand stays
+  await g.click('#country--country'); await g.click('text="India"'); await g.waitForTimeout(700); await clickBar('Fill this page'); await g.waitForTimeout(800); await settled('My Information');
+  assert.equal((await V())['country--country'], 'India');
   assert.match(t, /How Did You Hear/); assert.match(t, /previously worked/); assert(!/Approve and submit/.test(t));
 
   await next(); t = await settled('My Experience'); v = await V();

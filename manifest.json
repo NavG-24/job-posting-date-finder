@@ -1,8 +1,9 @@
 {
   "manifest_version": 3,
   "name": "Job Posting Date Finder",
-  "version": "2.2.0",
+  "version": "2.2.2",
   "description": "Shows when a job was really posted, finds jobs that fit your resume, and drafts applications that wait for your approval.",
+  "key": "MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAhf5c5knUwRdQ4fc50xfu626z/NboSNm52nZXKrb2GJlZH7gRw02MXYPn8hNk0TRj89Ybxjveec7utS8ipnlWIddQcLxTuMU7KxCpUZFvOOgQ93loIX+nJHzk4c+yoIgf0hwoABh/bWdN7nifdtkF7ZIgMMUnVhTowkYESbtYn1Fh2XlsUQZbZieO5AsRLtI+6PqgCB1zJFjCJNEhr2E5JJMwGbHE2NI7+128+64Nr4jHtmcDCwvIsXPqHlz9YaaHtbC6NM2ndRiSzH+VbhDQD6d+WNHgI8B3qRfCQaBA1AEUtNsxGzRycWJe/yaRDLDXImk3R74UA0mw2QTWrFcTwQIDAQAB",
   "permissions": [
     "activeTab",
     "scripting",
