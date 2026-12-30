@@ -10,7 +10,7 @@
   const PRIVATE = /\b(?:gender|sex|race|racial|ethnic\w*|hispanic|latin[oax]|veteran|military|disab\w+|orientation|pronouns?|transgender|lgbt\w*|religio\w+|age|birth|ssn|social security|passport|convict\w*|criminal|felony|password|clearance|drug)\b/i;
   const CONSENT = /\b(?:agree|consent|certif\w+|acknowledge|privacy|terms|signature|attest|authorize (?:the|us|you))\b/i;
   // Answers that only make sense for one employer are never reused
-  const ONE_OFF = /\bwhy\b|cover letter|tell us|describe|explain|previously|\bever\b|current(?:ly)? (?:employ|work)|employed by|refer|relative|this (?:role|company|position)|\bour\b|\bus\b|start date|notice/i;
+  const ONE_OFF = /\bwhy\b|cover letter|tell us|describe|explain|previously|\bever\b|current(?:ly)? (?:employ|work)|employed by|refer|relative|this (?:role|company|position)|\bour\b|\bus\b|start date|notice|\bg\.?p\.?a\b|grade point/i;
   const OTHER_COUNTRY = /\b(?:canada|uk|united kingdom|europe\w*|eu|ireland|india|germany|france|singapore|australia|japan|israel|mexico)\b/i;
 
   function labelOf(n) {
@@ -255,7 +255,25 @@
   }
 
   // ---- Approval bar, top page only ----
-  let bar, watching;
+  let bar, watching, at = null;
+  // Keeps the popup where the person dragged it, inside the window
+  function place(box) {
+    if (!at) return;
+    const r = box.getBoundingClientRect(), x = Math.max(8, Math.min(at.x, innerWidth - r.width - 8)), y = Math.max(8, Math.min(at.y, innerHeight - r.height - 8));
+    Object.assign(box.style, { left: `${x}px`, top: `${y}px`, bottom: 'auto', transform: 'none' });
+  }
+  function draggable(box, moved) {
+    box.addEventListener('pointerdown', (e) => {
+      if (e.button || e.target.closest('button')) return;
+      const r = box.getBoundingClientRect(), dx = e.clientX - r.left, dy = e.clientY - r.top;
+      box.setPointerCapture(e.pointerId); box.classList.add('moving'); e.preventDefault();
+      const move = (v) => { at = { x: v.clientX - dx, y: v.clientY - dy }; place(box); };
+      const end = () => { box.removeEventListener('pointermove', move); box.classList.remove('moving'); if (at) { const n = box.getBoundingClientRect(); at = { x: n.left, y: n.top }; moved(at); } };
+      box.addEventListener('pointermove', move);
+      box.addEventListener('pointerup', end, { once: true }); box.addEventListener('pointercancel', end, { once: true });
+    });
+  }
+  addEventListener('resize', () => { const box = bar && bar.shadow.querySelector('section'); if (box) place(box); });
   // Workday swaps its steps without loading a page, so each new step has to be noticed here
   function watch(appId) {
     if (watching || !wd()) return;
@@ -268,6 +286,7 @@
   }
   function showBar(s) {
     watch(s.appId);
+    at ||= s.at || null;
     if (!bar || !bar.host.isConnected) {
       const host = document.createElement('div');
       host.id = 'job-draft-bar';
@@ -279,7 +298,7 @@
     const send = (type, extra) => chrome.runtime.sendMessage({ type, appId: s.appId, ...extra });
     // Only a real click by the person counts
     const button = (text, cls, act) => { const b = el('button', { textContent: text, className: cls }); b.addEventListener('click', (e) => { if (e.isTrusted) { b.disabled = true; act(); } }); return b; };
-    const css = el('style', { textContent: `:host{all:initial}section{position:fixed;z-index:2147483647;left:50%;bottom:16px;transform:translateX(-50%);width:min(680px,calc(100vw - 24px));box-sizing:border-box;padding:14px 16px;border-radius:12px;background:#124430;border-top:5px solid #ff5c86;color:#f2f7f4;font:14px/1.45 system-ui,sans-serif;box-shadow:0 8px 30px #0006}h2{font-size:16px;margin:0 0 2px;font-weight:800;letter-spacing:.04em;text-transform:uppercase}p{margin:0;color:#c4d3cb}.warn{color:#ffc2d1}ul{margin:8px 0 0;padding:0;list-style:none;display:flex;flex-wrap:wrap;gap:6px;max-height:96px;overflow:auto}li button{background:#1f5c42;color:#f2f7f4;border:0;border-radius:6px;padding:5px 9px;font:inherit;font-size:13px;text-align:left}div{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px}.go,.alt{font:inherit;font-weight:600;border-radius:8px;padding:9px 14px;border:1px solid #7fd0aa}.go{background:#ff5c86;border-color:#ff5c86;color:#2b0511}.alt{background:none;color:#cfeadd}button{cursor:pointer}button:disabled{opacity:.55;cursor:default}button:focus-visible{outline:2px solid #fff;outline-offset:2px}` });
+    const css = el('style', { textContent: `:host{all:initial}section{position:fixed;z-index:2147483647;left:50%;bottom:16px;transform:translateX(-50%);width:min(680px,calc(100vw - 24px));box-sizing:border-box;padding:14px 16px;border-radius:12px;background:#124430;border-top:5px solid #ff5c86;color:#f2f7f4;font:14px/1.45 system-ui,sans-serif;box-shadow:0 8px 30px #0006}h2{font-size:16px;margin:0 0 2px;font-weight:800;letter-spacing:.04em;text-transform:uppercase}p{margin:0;color:#c4d3cb}.warn{color:#ffc2d1}ul{margin:8px 0 0;padding:0;list-style:none;display:flex;flex-wrap:wrap;gap:6px;max-height:96px;overflow:auto}li button{background:#1f5c42;color:#f2f7f4;border:0;border-radius:6px;padding:5px 9px;font:inherit;font-size:13px;text-align:left}div{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px}.go,.alt{font:inherit;font-weight:600;border-radius:8px;padding:9px 14px;border:1px solid #7fd0aa}.go{background:#ff5c86;border-color:#ff5c86;color:#2b0511}.alt{background:none;color:#cfeadd}section{cursor:grab;user-select:none;touch-action:none}section.moving{cursor:grabbing}.grip{display:block;width:44px;height:5px;margin:-4px auto 9px;border-radius:3px;background:#7fd0aa}button{cursor:pointer}button:disabled{opacity:.55;cursor:default}button:focus-visible{outline:2px solid #fff;outline-offset:2px}` });
     const kids = [];
     if (s.state === 'filling') kids.push(el('h2', { textContent: 'Filling in this page…' }), el('p', { textContent: 'This can take up to a minute. Please don’t press anything on the page yet.' }));
     else if (s.state === 'submitted') kids.push(el('h2', { textContent: 'Application submitted' }), el('p', { textContent: 'The site confirmed it. It is marked as submitted in your list.' }));
@@ -297,7 +316,9 @@
       const hide = el('button', { textContent: 'Hide', className: 'alt' }); hide.addEventListener('click', () => { bar.host.remove(); }); row.append(hide);
       kids.push(row);
     }
-    bar.shadow.replaceChildren(css, el('section', { role: 'region', ariaLabel: 'Job application draft', ariaLive: 'polite' }, ...kids));
+    const box = el('section', { role: 'region', ariaLabel: 'Job application draft', ariaLive: 'polite' }, el('span', { className: 'grip', title: 'Drag to move' }), ...kids);
+    bar.shadow.replaceChildren(css, box);
+    place(box); draggable(box, (p) => send('barAt', p));
   }
 
   globalThis.JobApply = { tools: { clean, visible, sleep, labelOf, setValue, isRequired, plainQuestions, same, isCountry, countryOf, US, corrected }, fill, check, learn, jump, submit, confirmed, showBar };

@@ -117,3 +117,14 @@ test('picks the degree a company\'s own list means', () => {
   assert.equal(pick(["Associate's Degree", "Bachelor's Degree", "Master's Degree"], S), "Bachelor's Degree");
   assert.equal(pick(['Associates', 'Masters'], S), undefined, 'never picks a different level');
 });
+test('reads schools and GPA limits', () => {
+  assert.deepEqual(M.readEducation(RESUME), [{ use: true, school: 'Example University', degree: 'Bachelor of Science', major: 'Computer Engineering', gpa: '', from: '2023-08', to: '2027-05' }]);
+  const two = M.readEducation('Education\nExample University, Austin, TX\nM.S. in Computer Science, GPA: 3.9  May 2027\nOther College\nBachelor of Arts in Mathematics  Aug 2019 - May 2023\nSkills\nPython');
+  assert.deepEqual(two.map((e) => [e.school, e.degree, e.major, e.gpa, e.from, e.to]), [['Example University', 'M.S.', 'Computer Science', '3.9', '', '2027-05'], ['Other College', 'Bachelor of Arts', 'Mathematics', '', '2019-08', '2023-05']]);
+  const min = (t) => (M.gpaAsked(t) || {}).min;
+  assert.equal(min('Minimum GPA of 3.5'), 3.5); assert.equal(min('a 3.0/4.0 GPA or higher'), 3); assert.equal(min('GPA (4.0 scale) at or above 3.2'), 3.2); assert.equal(min('version 3.5 of the API'), undefined);
+  assert.ok(M.gpaAsked('3.5 GPA preferred').preferred);
+  const d = { description: 'Python. Minimum GPA of 3.5 required' };
+  assert.ok(!fits(d, { gpa: '3.2' })); assert.ok(fits(d, { gpa: '3.6' })); assert.ok(fits(d), 'kept, with a note, when the GPA is unknown');
+  assert.ok(fits({ description: 'Python. 3.5 GPA preferred' }, { gpa: '3.2' }));
+});

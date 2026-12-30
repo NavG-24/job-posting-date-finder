@@ -30,6 +30,8 @@ Click the icon, then **Find matching jobs**.
 
 It leaves these for you: gender, race, veteran and disability questions, consent boxes, essays, passwords, and "not a robot" checks. On Workday, sign in first. Each step then fills itself as you reach it, including your work history, education, skills, resume and websites. Check the jobs under **Work history** first; only ticked ones are added.
 
+**Education** has an option to keep your GPA private. It is on to start with: your GPA then only filters out jobs that ask for a higher one, and is never put on a form.
+
 Your resume, details and answers stay in your browser. They go to a company's site only when a draft is filled in there.
 
 There are no job boards or aggregators involved: jobs are read from, and applications go through, each company's own careers pages. That covers Amazon, Apple, Google and Microsoft, and careers pages running on Workday, Greenhouse, Lever, Ashby, Oracle, SmartRecruiters, Eightfold and iCIMS. For any other site, open the application form yourself, click the icon and choose **Fill this application**.

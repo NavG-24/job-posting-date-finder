@@ -22,7 +22,7 @@ const inject = async (tabId, allFrames, func, args = []) =>
   (await chrome.scripting.executeScript({ target: { tabId, allFrames }, func, args })).map((r) => ({ frameId: r.frameId, ...(r.result && typeof r.result === 'object' ? r.result : { value: r.result }) }));
 const ready = (tabId) => chrome.scripting.executeScript({ target: { tabId, allFrames: true }, files: ['apply.js', 'workday.js'] });
 const combine = (rs) => ({ filled: rs.reduce((n, r) => n + (r.filled || 0), 0), fields: rs.reduce((n, r) => n + (r.fields || 0), 0), missing: rs.flatMap((r) => r.missing || []), canSubmit: rs.some((r) => r.canSubmit), done: rs.some((r) => r.done) });
-const bar = (tabId, s) => inject(tabId, false, (x) => globalThis.JobApply.showBar(x), [s]);
+const bar = async (tabId, s) => inject(tabId, false, (x) => globalThis.JobApply.showBar(x), [{ ...s, at: await load('barAt', null) }]);
 
 // The employer's own posting date, read from the page that is already open
 async function postedOn(tabId) {
@@ -38,6 +38,12 @@ async function postedOn(tabId) {
   } catch { return null; }
 }
 
+// A private GPA stays here: the page never receives it, and no saved answer about it is reused
+function forPage(me, answers) {
+  if (me.gpaPrivate === false) return { me, answers };
+  const { gpa, ...rest } = me;
+  return { me: { ...rest, education: (me.education || []).map(({ gpa: _, ...e }) => e) }, answers: Object.fromEntries(Object.entries(answers).filter(([k]) => !/\bg\.?p\.?a\b|grade point/i.test(k))) };
+}
 const busy = new Set(), again = new Set();
 async function draft(id, asked) {
   const apps = await load('apps', {}), app = apps[id];
@@ -57,7 +63,7 @@ async function draft(id, asked) {
     await new Promise((r) => setTimeout(r, 1200)); // most forms are drawn after the page loads
     if (/\.myworkday(?:jobs|site)\.com$/.test(hostOf(here))) await bar(app.tabId, { appId: id, state: 'filling' });
     const date = app.date || await postedOn(app.tabId);
-    const sum = combine(await inject(app.tabId, true, (x) => globalThis.JobApply.fill(x), [{ allow: allowed(app), me, letter: app.letter, answers, resume: resume && { name: resume.name, type: resume.type, data: resume.data } }]));
+    const sum = combine(await inject(app.tabId, true, (x) => globalThis.JobApply.fill(x), [{ allow: allowed(app), ...forPage(me, answers), letter: app.letter, resume: resume && { name: resume.name, type: resume.type, data: resume.data } }]));
     const old = date && me.maxDays && Date.now() - date.time > (me.maxDays + 1) * 864e5;
     const warning = old ? `The site says this job was ${date.kind} on ${new Date(date.time).toLocaleDateString(undefined, { year: 'numeric', month: 'short', day: 'numeric' })}, older than your ${me.maxDays}-day limit.` : '';
     await patch(id, { status: 'review', filled: Math.max(app.filled || 0, sum.filled), fields: sum.fields, missing: sum.missing, canSubmit: sum.canSubmit, date: date || null, warning, error: '' });
@@ -78,7 +84,7 @@ async function approve(id) {
     return bar(app.tabId, { appId: id, ...sum, warning: app.warning });
   }
   const { me = {} } = await chrome.storage.local.get('me');
-  const learned = Object.assign({}, ...(await inject(app.tabId, true, (m) => ({ got: globalThis.JobApply.learn(m) }), [me])).map((r) => r.got || {}));
+  const learned = Object.assign({}, ...(await inject(app.tabId, true, (m) => ({ got: globalThis.JobApply.learn(m) }), [forPage(me, {}).me])).map((r) => r.got || {}));
   await locked(async () => chrome.storage.local.set({ answers: { ...(await load('answers', {})), ...learned } }));
   await patch(id, { status: 'sent', approvedAt: Date.now(), missing: [] });
   const target = frames.find((f) => f.canSubmit).frameId;
@@ -114,6 +120,7 @@ chrome.runtime.onMessage.addListener((m, sender, reply) => {
       await draft(m.appId, true);
     } else if (fromTab) {
       if (m.type === 'refill') { await patch(m.appId, { status: 'review' }); await draft(m.appId, true); }
+      if (m.type === 'barAt' && Number.isFinite(m.x) && Number.isFinite(m.y)) await chrome.storage.local.set({ barAt: { x: m.x, y: m.y } });
       if (m.type === 'step' && /^(?:opening|review)$/.test(app.status)) await draft(m.appId);
       if (m.type === 'approve') await approve(m.appId);
       if (m.type === 'markSubmitted') { await patch(m.appId, { status: 'submitted', submittedAt: Date.now() }); await bar(app.tabId, { appId: m.appId, state: 'submitted' }); }

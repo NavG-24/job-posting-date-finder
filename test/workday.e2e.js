@@ -8,6 +8,7 @@ Springfield, IL | (555) 010-0199 | US Citizen | github.com/sam-example | www.lin
 Education
 Example University - School of Engineering - Springfield, IL
 Bachelor of Science - Computer Engineering [Aug 2023 - May 2027]
+GPA: 3.42/4.0
 Experience
 Acme Devices [ACME] – Austin, TX, USA
 Firmware Intern [Jan 2026 - Aug 2026]
@@ -54,6 +55,8 @@ const URL_ = 'https://demo.wd5.myworkdayjobs.com/en-US/Careers/job/Austin/Softwa
   await x.pop.click('#fillHere').catch(() => {});
   await x.page.waitForFunction(() => window.V['name--firstName'] === 'Sam', null, { timeout: 20000 });
   await x.page.waitForTimeout(3000); if (!x.pop.isClosed()) await x.pop.close(); await x.page.close();
+  assert.equal(await p.locator('#education .job').count(), 1); assert(await p.isChecked('#gpaPrivate')); assert(await p.isVisible('#gpaNote'));
+  await p.screenshot({ path: '/tmp/me.png', fullPage: true });
   await p.locator('#history .job summary').first().click();
   await p.locator('#historyCard').screenshot({ path: '/tmp/w0.png' });
   await p.evaluate(async (url) => {
@@ -87,13 +90,20 @@ const URL_ = 'https://demo.wd5.myworkdayjobs.com/en-US/Careers/job/Austin/Softwa
   assert.equal(v['1cur'], true); assert.match(val(/roleDescription/)[0], /test time from hours to minutes\.\n• Reviewed/);
   assert.deepEqual(val(/schoolName/), ['Example University']); assert.deepEqual(val(/degree/), ['Bachelors (±16 years of education)']); assert.deepEqual(val(/fieldOfStudy/), ['Computer Engineering']);
   assert.deepEqual([...val(/firstYear/), ...val(/lastYear/)], ['2023', '2027']);
+  assert.deepEqual(val(/gradeAverage/), [''], 'a private GPA is never filled in');
   assert.equal(v['skills--skills'], 'Python (Programming Language)|C++ (Programming Language)|C (Programming Language)|R (Programming Language)|SQL (Programming Language)|Verilog|React.js|Git');
   assert.equal(v.cv, 'Sam Resume.txt'); assert.equal(v['#Certifications'], 0); assert.equal(v['#Websites'], 2);
   assert.match(t, /This page is ready to check/); assert(!/Approve and submit/.test(t));
+  // Dragging moves the popup, and it stays there on the next step
+  const spot = async () => { const { root } = await cdp.send('DOM.getDocument', { depth: -1, pierce: true }); let hit; (function f(n) { if (n.nodeName === 'SECTION' && (n.attributes || []).includes('Job application draft')) hit = n; for (const k of [...(n.children || []), ...(n.shadowRoots || [])]) f(k); })(root); const { model } = await cdp.send('DOM.getBoxModel', { nodeId: hit.nodeId }); return [Math.round(model.border[0]), Math.round(model.border[1])]; };
+  const [sx, sy] = await spot();
+  await g.mouse.move(sx + 30, sy + 14); await g.mouse.down(); await g.mouse.move(sx - 100, sy - 300, { steps: 6 }); await g.mouse.up();
+  const put = await spot(); assert.deepEqual(put, [sx - 130, sy - 314]); await g.screenshot({ path: '/tmp/drag.png' });
   // Filling again changes nothing and adds nothing
   await clickBar('Fill this page'); await g.waitForTimeout(800); await settled('My Experience');
   assert.deepEqual(await V(), v);
   await next(); t = await settled('Application Questions'); v = await V(); console.log(t, v);
+  assert.deepEqual(await spot(), put);
   assert.equal(v.q1, 'Yes'); assert.equal(v.q2, 'No'); assert.equal(v.q3, null); assert.match(t, /relocate/);
   await next(); t = await settled('Voluntary Disclosures'); v = await V(); console.log(t, v);
   assert.equal(v.gender, null); assert.equal(await g.isChecked('#terms'), false);

@@ -53,9 +53,12 @@
     <div class="card"><h2><i data-icon="resume"></i>Resumes</h2><ul id="resumes"></ul>
       <label class="drop" id="drop"><input type="file" id="file" accept=".pdf,.docx,.txt"><i data-icon="upload"></i><strong>Add a resume</strong><span class="quiet">PDF, Word (.docx) or text. Drop it here or click to choose.</span></label>
       <p id="fileMsg" aria-live="polite"></p></div>
-    <form id="details" class="card"><h2><i data-icon="person"></i>Details for application forms</h2><p class="quiet">Read from your resume. Check them once; saved as you type.</p><div class="grid"></div></form>
-    <div class="card" id="historyCard"><h2><i data-icon="briefcase"></i>Work history</h2><p class="quiet">For forms that ask for each job separately, such as Workday. Only ticked jobs are added.</p><div id="history"></div>
+<div class="card" id="educationCard"><h2><i data-icon="calendar"></i>Education</h2><p class="quiet">Check this once; it is saved and reused on every application. The first ticked school is used on forms with room for only one.</p><div id="education"></div>
+      <label class="tick"><input type="checkbox" id="gpaPrivate"> Keep my GPA private: use it only to filter jobs, never on an application</label><p id="gpaNote" class="quiet" hidden>Your resume file shows your GPA, so employers can still see it there.</p>
+      <div class="actions"><button type="button" class="alt" id="addSchool">Add a school</button><button type="button" class="plain" id="rereadSchools">Read again from resume</button></div></div>
+    <div class="card" id="historyCard"><h2><i data-icon="briefcase"></i>Work history</h2><p class="quiet">Check these once; they are saved and reused on every application. Only ticked jobs are added.</p><div id="history"></div>
       <div class="actions"><button type="button" class="alt" id="addJob">Add a job</button><button type="button" class="plain" id="rereadJobs">Read again from resume</button></div></div>
+    <form id="details" class="card"><h2><i data-icon="person"></i>Details for application forms</h2><p class="quiet">Read from your resume. Check them once; saved as you type.</p><div class="grid"></div></form>
     <div class="card" id="skillsCard"><h2><i data-icon="tools"></i>Skills used for matching</h2><div id="skills"></div></div>
     <div class="card"><h2><i data-icon="chat"></i>Saved answers</h2><p class="quiet">Short answers you gave on earlier forms, reused when the same question comes up.</p><ul id="answers"></ul></div>
   </section>

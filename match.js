@@ -79,6 +79,31 @@
     }
     return out;
   }
+  // Schools in the education section, each with its degree and dates
+  function readEducation(text) {
+    const out = [], range = new RegExp(RANGE, 'i'), single = new RegExp(DATE, 'i');
+    let on = false, e = null;
+    for (const l of String(text || '').split('\n').map((x) => x.trim()).filter(Boolean)) {
+      const h = l.match(HEADING);
+      if (h) { on = /education/i.test(l); e = null; continue; }
+      if (!on) continue;
+      const degree = (l.match(/\b(?:Bachelor|Master|Associate|Doctor)(?:'s|’s)?(?: of [A-Z][a-z]+(?: Science)?)?|\bPh\.?D\b|\b(?:B\.?S\.?E?|M\.?S\.?|B\.?A\.?|B\.?Tech)(?=[\s,.]|$)/) || [])[0];
+      if (!BULLET.test(l) && /\b(?:university|college|institute|school|academy)\b/i.test(l) && !(e && !e.degree && degree)) {
+        const school = l.replace(range, '').split(/\s+[-–—|,]\s*|-\s|,\s/)[0].replace(/[[(]?\s*$/, '').trim();
+        out.push(e = { use: true, school, degree: '', major: '', gpa: '', from: '', to: '' });
+      }
+      if (!e) continue;
+      if (degree && !e.degree && !BULLET.test(l)) {
+        e.degree = degree;
+        e.major = ((l.slice(l.indexOf(degree) + degree.length).match(/^\.?(?:'s)?(?: degree)?(?:\s*[-–—,:]\s*|\s+in\s+|\s+)([A-Z][A-Za-z&]+(?: (?:and|[A-Z&][A-Za-z]*)){0,4})/) || [])[1] || '').trim();
+      }
+      const g = l.match(/\bG\.?P\.?A\.?:?\s*([0-4]\.\d{1,2})/i); if (g && !e.gpa) e.gpa = g[1];
+      const d = l.match(range), one = !d && l.match(single);
+      if (d && !e.from) { e.from = stamp(d[1]); e.to = /\d/.test(d[2]) ? stamp(d[2]) : ''; }
+      else if (one && !e.to && !BULLET.test(l)) e.to = stamp(one[0]);
+    }
+    return out;
+  }
   // Skills for forms: the ones the resume's own skills section names come first
   function listed(text) {
     const own = (String(text).match(/\n\s*(?:technical )?skills\b[^\n]*\n([\s\S]*)$/i) || [])[1] || '', first = skillsIn(own);
@@ -105,7 +130,7 @@
       country: /\b[A-Z][A-Za-z.]+, (?:A[KLRZ]|C[AOT]|D[CE]|FL|GA|HI|I[ADLN]|K[SY]|LA|M[ADEINOST]|N[CDEHJMVY]|O[HKR]|PA|RI|S[CD]|T[NX]|UT|V[AT]|W[AIVY])\b/.test(t.slice(0, 400)) ? 'United States' : '',
       linkedin: linkedin && `https://${linkedin.replace(/^www\./i, 'www.')}`, github: github && `https://${github}`, website: '',
       school, degree: one(/\b(?:Bachelor|Master)(?:'s)?(?: of [A-Z][a-z]+)?|\bPh\.?D\b/), major: one(/\b(?:Bachelor|Master)[^\n]*?(?:\s[-–]\s|\bin\s|,\s)([A-Z][A-Za-z&]+(?: [A-Z&][A-Za-z]*){0,3})/, 1).trim(),
-      gpa: one(/\bGPA:?\s*([0-4]\.\d{1,2})/i, 1), graduation: grad, schoolStart: starts[0] || '', jobs: readJobs(t), skillList: listed(t).join(', '),
+      gpa: one(/\bGPA:?\s*([0-4]\.\d{1,2})/i, 1), graduation: grad, schoolStart: starts[0] || '', jobs: readJobs(t), education: readEducation(t), skillList: listed(t).join(', '),
       // Only what the resume states. Anything else stays blank for the person to answer.
       authorized: citizen ? 'Yes' : '', sponsorship: citizen ? 'No' : '',
     };
@@ -137,6 +162,13 @@
   const fieldOf = (title) => { const f = FIELDS.find((x) => x.id === 'product' && x.title.test(title)) || FIELDS.find((x) => x.title.test(title)); return f && (f.id === 'product' || HANDS_ON.test(title)) ? f : null; };
 
   // Returns null when the job clearly doesn't fit, else {score 0-100, reasons, field}
+  // The lowest GPA a posting accepts, and whether it only prefers it
+  function gpaAsked(text) {
+    const t = String(text || '').replace(/\(?(?:\bon |\bout of )?(?:\ba )?\b[45](?:\.0+)?[- ](?:point )?scale\)?/gi, ' '), G = 'g\\.?p\\.?a\\b\\.?|grade point average', N = '([2-4]\\.\\d{1,2})(?!\\d|\\s*(?:point )?scale)';
+    const m = t.match(new RegExp(`(?:\\b(?:${G}))[^\\n.]{0,45}?${N}|\\b${N}\\s*(?:\\+|/\\s*4(?:\\.0+)?)?[^\\n.]{0,30}?\\b(?:${G})`, 'i'));
+    if (!m) return null;
+    return { min: +(m[1] || m[2]), preferred: /prefer|desired|ideal|nice to have|a plus/i.test(t.slice(Math.max(0, m.index - 40), m.index + m[0].length + 30)) };
+  }
   function score(job, me, now = Date.now()) {
     const title = job.title || '', field = fieldOf(title);
     const wanted = (me.keywords || []).map((k) => k.trim().toLowerCase()).filter(Boolean);
@@ -165,6 +197,8 @@
     const asks = yearsAsked(job.description);
     if (/\bas (?:our|an?|the) (?:senior|staff|principal|lead)\b/i.test(job.description || '')) return null;
     if (me.maxYears != null && asks != null && asks > me.maxYears) return null;
+    const gpa = gpaAsked(job.description), mineGpa = parseFloat(me.gpa);
+    if (gpa && !gpa.preferred && mineGpa < gpa.min) return null;
     const remote = locs.some((l) => /remote/i.test(l));
     const places = (me.places || []).map((p) => p.trim().toLowerCase()).filter(Boolean);
     const near = locs.find((l) => places.some((p) => p === 'remote' ? /remote/i.test(l) : p.length === 2 ? new RegExp(`,\\s*${p}\\b`, 'i').test(l) : l.toLowerCase().includes(p)));
@@ -186,6 +220,7 @@
     const age = known ? (now - known) / 864e5 : 30;
     n += age < 3 ? 12 : age < 7 ? 9 : age < 21 ? 5 : age < 45 ? 2 : -6;
     if (asks) reasons.push(`Asks for ${asks}+ ${asks === 1 ? 'year' : 'years'}`);
+    if (gpa && !(mineGpa >= gpa.min)) reasons.push(`${gpa.preferred ? 'Prefers' : 'Asks for'} a ${gpa.min.toFixed(1)} GPA`);
     if (/\bclearance\b/i.test(job.description || '')) reasons.push('Mentions a security clearance');
     return { locations: locs, score: Math.max(1, Math.min(99, Math.round(n))), reasons, shared, missing: job.description ? asked.filter((s) => !mine.has(s)) : [], field: field && field.id };
   }
@@ -269,5 +304,5 @@
       'I would welcome the chance to talk about the role. Thank you for your time.', [me.firstName, me.lastName].filter(Boolean).join(' ')].join('\n\n');
   }
 
-  root.JobMatch = { inUS, yearsAsked, SKILLS, FIELDS, skillsIn, fieldStrength, readResume, readJobs, score, rank, key, applyUrl, boardFrom, boardUrl, fromBoard, fromWorkday, detail, daysAgo, leverText, plain, letter };
+  root.JobMatch = { inUS, yearsAsked, SKILLS, FIELDS, skillsIn, fieldStrength, readResume, readJobs, readEducation, gpaAsked, score, rank, key, applyUrl, boardFrom, boardUrl, fromBoard, fromWorkday, detail, daysAgo, leverText, plain, letter };
 })(typeof globalThis !== 'undefined' ? globalThis : this);

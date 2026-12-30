@@ -136,7 +136,7 @@ function renderApps() {
 }
 
 // ---- Resume and details ----
-const FORM = [['firstName', 'First name'], ['lastName', 'Last name'], ['email', 'Email'], ['phone', 'Phone'], ['address', 'Street address'], ['city', 'City and state'], ['zip', 'ZIP code'], ['country', 'Country you live in'], ['linkedin', 'LinkedIn'], ['github', 'GitHub'], ['website', 'Website'], ['school', 'School'], ['degree', 'Degree'], ['major', 'Major'], ['gpa', 'GPA'], ['schoolStart', 'Started school', 'month'], ['graduation', 'Graduation month', 'month'], ['skillList', 'Skills to list on forms'], ['authorized', 'Authorized to work in the US?', 'yn'], ['sponsorship', 'Need visa sponsorship, now or later?', 'yn']];
+const FORM = [['firstName', 'First name'], ['lastName', 'Last name'], ['email', 'Email'], ['phone', 'Phone'], ['address', 'Street address'], ['city', 'City and state'], ['zip', 'ZIP code'], ['country', 'Country you live in'], ['linkedin', 'LinkedIn'], ['github', 'GitHub'], ['website', 'Website'], ['skillList', 'Skills to list on forms'], ['authorized', 'Authorized to work in the US?', 'yn'], ['sponsorship', 'Need visa sponsorship, now or later?', 'yn']];
 function renderMe() {
   $('resumes').replaceChildren(...S.resumes.map((r) => {
     const pick = el('input', { type: 'radio', name: 'resume', checked: r.id === S.activeResume });
@@ -150,29 +150,65 @@ function renderMe() {
     n.name = k; n.value = S.me[k] || '';
     return el('label', {}, label, n);
   }));
-  renderHistory();
+  renderEntries('education'); renderEntries('jobs');
+  $('gpaPrivate').checked = S.me.gpaPrivate !== false;
+  $('gpaNote').hidden = S.me.gpaPrivate === false || !/\bg\.?p\.?a\b/i.test((resumeNow() || {}).text || '');
   const skills = profile().skills;
   $('skillsCard').hidden = !skills.length; $('skills').replaceChildren(...skills.map((x) => el('span', { textContent: x })));
   const keys = Object.keys(S.answers).sort();
   $('answers').replaceChildren(...(keys.length ? keys.map((k) => { const x = el('button', { className: 'plain', textContent: 'Forget' }); x.onclick = async () => { delete S.answers[k]; await store.set({ answers: S.answers }); renderMe(); }; return el('li', {}, el('span', {}, `${k}: `, el('strong', { textContent: S.answers[k] })), x); }) : [el('li', { className: 'quiet', textContent: 'None yet.' })]));
 }
 const saveMe = () => store.set({ me: { ...S.me, maxDays: S.prefs.maxDays } });
-function renderHistory() {
-  const jobs = S.me.jobs || [];
-  $('history').replaceChildren(...jobs.map((j, i) => {
-    const input = (k, label, type) => { const n = el('input', { type: type || 'text', value: j[k] || '' }); n.oninput = () => { j[k] = n.value.trim(); saveMe(); }; if (k === 'to') n.disabled = !!j.current; return el('label', {}, label, n); };
-    const tick = (k, label) => { const n = el('input', { type: 'checkbox', checked: !!j[k] }); n.onchange = () => { j[k] = n.checked; if (k === 'current' && n.checked) j.to = ''; saveMe(); renderHistory(); }; return el('label', { className: 'tick' }, n, label); };
-    const about = el('textarea', { rows: 4, value: j.about || '' }); about.oninput = () => { j.about = about.value.trim(); saveMe(); };
-    const del = el('button', { type: 'button', className: 'plain', textContent: 'Remove' }); del.onclick = () => { jobs.splice(i, 1); saveMe(); renderHistory(); };
-    return el('details', { className: 'job', open: !j.title }, el('summary', {}, el('span', { textContent: [j.title || 'New job', j.company].filter(Boolean).join(', ') }), el('small', { textContent: j.use ? 'Added to forms' : 'Not added' })),
-      tick('use', 'Add this job to forms'), el('div', { className: 'grid' }, input('title', 'Job title'), input('company', 'Company'), input('location', 'Location'), tick('current', 'I currently work here'), input('from', 'From', 'month'), input('to', 'To', 'month')),
-      el('label', { className: 'about' }, 'What you did', about), del);
+// Jobs and schools: one folding entry each, saved as you type
+const ENTRY = {
+  jobs: { box: 'history', blank: { use: true, title: '', company: '', location: '', from: '', to: '', current: false, about: '' }, name: (j) => [j.title || 'New job', j.company],
+    fields: [['title', 'Job title'], ['company', 'Company'], ['location', 'Location'], ['current', 'I currently work here', 'tick'], ['from', 'From', 'month'], ['to', 'To', 'month'], ['about', 'What you did', 'long']],
+    needs: (j) => [!j.title && 'job title', !j.company && 'company', !j.from && 'start date', !j.to && !j.current && 'end date'] },
+  education: { box: 'education', blank: { use: true, school: '', degree: '', major: '', gpa: '', from: '', to: '' }, name: (e) => [e.school || 'New school', e.degree],
+    fields: [['school', 'School'], ['degree', 'Degree'], ['major', 'Field of study'], ['gpa', 'GPA'], ['from', 'From', 'month'], ['to', 'To, or expected', 'month']],
+    needs: (e) => [!e.school && 'school', !e.degree && 'degree', !e.major && 'field of study', !e.to && 'end date'] },
+};
+// Single-school forms, matching and letters read the first ticked school
+function useSchool() {
+  const e = (S.me.education || []).find((x) => x.use && x.school) || {};
+  Object.assign(S.me, { school: e.school || '', degree: e.degree || '', major: e.major || '', gpa: e.gpa || '', schoolStart: e.from || '', graduation: e.to || '' });
+}
+function renderEntries(kind) {
+  const K = ENTRY[kind], items = S.me[kind] || [];
+  const save = () => { if (kind === 'education') useSchool(); return saveMe(); };
+  const wasOpen = [...$(K.box).children].map((n) => n.open);
+  $(K.box).replaceChildren(...items.map((x, i) => {
+    const note = el('small'), title = el('span');
+    const label = () => {
+      const miss = K.needs(x).filter(Boolean);
+      title.textContent = K.name(x).filter(Boolean).join(', ');
+      note.textContent = !x.use ? 'Not added to forms' : miss.length ? `Still needs: ${miss.join(', ')}` : 'Ready for forms';
+      note.className = x.use && miss.length ? 'warn' : '';
+    };
+    const input = ([k, text, type]) => {
+      if (type === 'tick') { const n = el('input', { type: 'checkbox', checked: !!x[k] }); n.onchange = () => { x[k] = n.checked; if (k === 'current' && n.checked) x.to = ''; save(); renderEntries(kind); if (kind === 'education') rerank(); }; return el('label', { className: 'tick' }, n, text); }
+      const n = type === 'long' ? el('textarea', { rows: 4, value: x[k] || '' }) : el('input', { type: type || 'text', value: x[k] || '' });
+      n.oninput = () => { x[k] = n.value.trim(); save(); label(); };
+      if (kind === 'education') n.onchange = () => rerank();
+      if (k === 'to') n.disabled = !!x.current;
+      return el('label', { className: type === 'long' ? 'about' : '' }, text, n);
+    };
+    const del = el('button', { type: 'button', className: 'plain', textContent: 'Remove' }); del.onclick = () => { items.splice(i, 1); save(); renderEntries(kind); };
+    label();
+    return el('details', { className: 'job', open: wasOpen.length === items.length ? wasOpen[i] : !K.name(x)[1] }, el('summary', {}, title, note), input(['use', kind === 'jobs' ? 'Add this job to forms' : 'Add this school to forms', 'tick']),
+      el('div', { className: 'grid' }, ...K.fields.filter((f) => f[2] !== 'long').map(input)), ...K.fields.filter((f) => f[2] === 'long').map(input), del);
   }));
+  if (!items.length) $(K.box).replaceChildren(el('p', { className: 'quiet', textContent: kind === 'jobs' ? 'No jobs found in your resume. Add them here once.' : 'No school found in your resume. Add it here once.' }));
 }
 // A new resume fills blanks and replaces what the last resume said, but keeps anything typed by hand
 async function useResume(r) {
   const found = M.readResume(r.text);
   for (const [k] of FORM) if (found[k] && (!S.me[k] || S.me[k] === S.fromResume[k])) S.me[k] = found[k];
+  const kept = S.me.education ? null : { school: S.me.school, degree: S.me.degree, major: S.me.major, gpa: S.me.gpa, from: S.me.schoolStart, to: S.me.graduation };
+  if (!S.me.education || JSON.stringify(S.me.education) === JSON.stringify(S.fromResume.education)) S.me.education = structuredClone(found.education);
+  // Details typed before schools had their own section carry over
+  if (kept && kept.school) { S.me.education[0] ||= { ...ENTRY.education.blank }; for (const k in kept) if (kept[k]) S.me.education[0][k] = kept[k]; }
+  useSchool();
   if (!S.me.jobs || JSON.stringify(S.me.jobs) === JSON.stringify(S.fromResume.jobs)) S.me.jobs = structuredClone(found.jobs);
   S.fromResume = found;
   await store.set({ me: { ...S.me, maxDays: S.prefs.maxDays }, fromResume: found });
@@ -186,7 +222,7 @@ async function addFile(file) {
     S.resumes = [r, ...S.resumes]; S.activeResume = r.id;
     await store.set({ resumes: S.resumes, activeResume: r.id });
     await useResume(r);
-    $('fileMsg').textContent = `${file.name} is now used for matching and applications.`;
+    $('fileMsg').textContent = `${file.name} is now used for matching and applications. Check the education and work history below once.`;
   } catch (e) { $('fileMsg').textContent = e.message; }
   $('file').value = '';
 }
@@ -227,15 +263,18 @@ function go(tab) {
   $('details').onchange = () => rerank();
   $('file').onchange = () => addFile($('file').files[0]);
   for (const t of ['dragover', 'dragleave', 'drop']) $('drop').addEventListener(t, (e) => { e.preventDefault(); $('drop').classList.toggle('over', t === 'dragover'); if (t === 'drop') addFile(e.dataTransfer.files[0]); });
-  $('addJob').onclick = () => { S.me.jobs = [...(S.me.jobs || []), { use: true, title: '', company: '', location: '', from: '', to: '', current: false, about: '' }]; saveMe(); renderHistory(); };
-  $('rereadJobs').onclick = () => { S.me.jobs = M.readJobs((resumeNow() || {}).text); saveMe(); renderHistory(); };
+  $('addJob').onclick = () => { S.me.jobs = [...(S.me.jobs || []), { ...ENTRY.jobs.blank }]; saveMe(); renderEntries('jobs'); };
+  $('addSchool').onclick = () => { S.me.education = [...(S.me.education || []), { ...ENTRY.education.blank }]; saveMe(); renderEntries('education'); };
+  $('rereadSchools').onclick = () => { S.me.education = M.readEducation((resumeNow() || {}).text); useSchool(); saveMe(); renderEntries('education'); rerank(); };
+  $('gpaPrivate').onchange = () => { S.me.gpaPrivate = $('gpaPrivate').checked; saveMe(); renderMe(); };
+  $('rereadJobs').onclick = () => { S.me.jobs = M.readJobs((resumeNow() || {}).text); saveMe(); renderEntries('jobs'); };
   $('search').onclick = search;
   $('more').onclick = () => { shown += 30; renderMatches(); };
   $('batch').lastElementChild.onclick = () => prepare(ranked.filter((j) => picked.has(j.id)));
   for (const b of document.querySelectorAll('nav button')) b.onclick = () => go(b.dataset.tab);
   chrome.storage.onChanged.addListener((c) => { if (c.apps) { S.apps = c.apps.newValue || {}; renderApps(); } if (c.answers) { S.answers = c.answers.newValue || {}; renderMe(); } });
   raw = (S.lastSearch || {}).raw || []; problems = (S.lastSearch || {}).problems || [];
-  if (resumeNow() && !S.me.jobs) await useResume(resumeNow()); // resumes added before work history was read
+  if (resumeNow() && !(S.me.jobs && S.me.education)) await useResume(resumeNow()); // resumes added before work history was read
   renderMe(); renderApps(); rerank();
   const tab = location.hash.slice(1);
   go(['matches', 'apps', 'me'].includes(tab) ? tab : S.resumes.length ? 'matches' : 'me');

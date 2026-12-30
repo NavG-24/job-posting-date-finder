@@ -151,9 +151,10 @@
     const box = section(heading);
     if (!box || !items.length) return 0;
     let count = 0;
+    const taken = new Set(); // two degrees from one school need two entries
     for (const item of items) {
-      let at = all().findIndex((e) => sameAs(valueIn(e.box, id.re), item[id.key]) && (!id.also || !valueIn(e.box, id.also.re) || sameAs(valueIn(e.box, id.also.re), item[id.also.key])));
-      if (at < 0) at = all().findIndex((e) => !valueIn(e.box, id.re) && (!id.also || !valueIn(e.box, id.also.re)));
+      let at = all().findIndex((e, i) => !taken.has(i) && sameAs(valueIn(e.box, id.re), item[id.key]) && (!id.also || !valueIn(e.box, id.also.re) || sameAs(valueIn(e.box, id.also.re), item[id.also.key])));
+      if (at < 0) at = all().findIndex((e, i) => !taken.has(i) && !valueIn(e.box, id.re) && (!id.also || !valueIn(e.box, id.also.re)));
       if (at < 0) {
         const known = all().every((e) => items.some((x) => sameAs(valueIn(e.box, id.re), x[id.key])));
         const add = known && $$('button', section(heading) || box).find((b) => visible(b) && !b.disabled && (b.dataset.automationId === 'add-button' || /^add(?: another)?$/i.test(text(b))));
@@ -165,6 +166,7 @@
         at = all().findIndex((e) => !valueIn(e.box, id.re) && (!id.also || !valueIn(e.box, id.also.re)));
         if (at < 0) break;
       }
+      taken.add(at);
       // Looked up again for every field, because Workday redraws entries as they change
       count += await fill(item, (re) => { const e = all()[at]; return e ? field(e.box, re) : null; });
     }
@@ -196,13 +198,13 @@
       if (!j.current && await setDate(f(/^to\b/i), j.to)) c++;
       return c + await put(f(/^role description|^description/i), j.about);
     });
-    if (me.school) n += await each('education', /^education$/i, [me], { key: 'school', re: /^school/i }, async (e, f) => {
+    n += await each('education', /^education$/i, (me.education || []).filter((e) => e.use && e.school), { key: 'school', re: /^school/i }, async (e, f) => {
       let c = await put(f(/^school/i), e.school);
       const d = f(/^degree/i), b = d && d.querySelector('button[aria-haspopup="listbox"]');
       if (b && !menuValue(b) && e.degree && await choose(b, (list) => degreeIndex(list, e.degree))) c++;
       c += await put(f(/^field of study|^major/i), e.major) + await put(f(/overall result|\bgpa\b/i), e.gpa);
-      if (await setDate(f(/^from\b/i), e.schoolStart)) c++;
-      if (await setDate(f(/^to\b/i), e.graduation)) c++;
+      if (await setDate(f(/^from\b/i), e.from)) c++;
+      if (await setDate(f(/^to\b/i), e.to)) c++;
       return c;
     });
     const skills = section(/^skills$/i), list = skills && skills.querySelector(auto('multiSelectContainer'));
