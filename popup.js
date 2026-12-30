@@ -48,7 +48,7 @@ function render(r) {
       el('p', 'ago', r.listing ? 'This page lists several jobs. Open the one you want, then click again.'
         : 'This site does not send a posting date for this page.'));
   } else {
-    show(job, el('p', 'quiet label', KIND[r.best.kind]), el('h1', '', fmtDay(r.best)), el('p', 'ago', ago(r.best.time)),
+    show(job, el('p', 'label', KIND[r.best.kind]), el('h1', '', fmtDay(r.best)), el('p', 'ago', ago(r.best.time)),
       el('p', 'quiet', `Source: ${r.best.source}`), ...r.notes.map((n) => el('p', 'note', n)));
   }
   if (r.others.length) {

@@ -73,7 +73,8 @@
   function yearsAsked(text) {
     const must = String(text || '').split(/\b(?:preferred (?:qualifications|skills|experience)|nice[- ]to[- ]haves?|bonus (?:points|skills|if)|pluses\b)/i)[0];
     const found = [];
-    for (const line of must.split(/[\n;]|\.\s/)) {
+    const NUM = { one: 1, two: 2, three: 3, four: 4, five: 5, six: 6, seven: 7, eight: 8, ten: 10 };
+    for (const line of must.replace(/\b(one|two|three|four|five|six|seven|eight|ten)(?=(?: \(\d+\))?\+? (?:or more )?years?\b)/gi, (w) => NUM[w.toLowerCase()]).split(/[\n;]|\.\s/)) {
       if (/in lieu|anniversary|years? old|vest(?:s|ing)\b|founded|for (?:over|more than)/i.test(line)) continue;
       const all = [...line.matchAll(/\b(\d{1,2})\s*(\+?)\s*(?:(?:-|–|to)\s*\d{1,2}\s*\+?\s*)?(?:years?|yrs?)\b/gi)].filter((m) => m[2] || /experien/i.test(line)).map((m) => +m[1]).filter((n) => n < 20);
       if (all.length) found.push(Math.min(...all)); // "BS and 4 years, or MS and 2 years" -> 2
@@ -173,7 +174,7 @@
     if (/^(?:job-)?boards\.(?:eu\.)?greenhouse\.io$/.test(u.hostname) && gh) return { ats: 'greenhouse', org: gh };
     if (/^jobs\.(eu\.)?lever\.co$/.test(u.hostname) && org) return { ats: 'lever', org, eu: u.hostname.includes('.eu.') };
     if (u.hostname === 'jobs.ashbyhq.com' && org) return { ats: 'ashby', org };
-    const wd = u.hostname.match(/^([\w-]+)\.wd\d+\.myworkdayjobs\.com$/), seg = u.pathname.split('/').filter((x) => x && !/^[a-z]{2}-[A-Z]{2}$/.test(x));
+    const wd = u.hostname.match(/^([\w-]+)\.(?:wd\d+\.)?myworkdayjobs\.com$/), seg = u.pathname.split('/').filter((x) => x && !/^[a-z]{2}-[a-z]{2}$/i.test(x));
     if (wd && seg[0]) return { ats: 'workday', org: wd[1], site: seg[0], home: `${u.origin}/${seg[0]}`, api: `${u.origin}/wday/cxs/${wd[1]}/${seg[0]}` };
     return null;
   }

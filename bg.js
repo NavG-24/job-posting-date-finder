@@ -4,7 +4,7 @@ chrome.storage.local.setAccessLevel({ accessLevel: 'TRUSTED_CONTEXTS' });
 
 // Details may be filled in only on the employer's own site and on the hiring systems that host employers' forms.
 // A draft tab that wanders elsewhere, and any other frame on the page (ads, trackers), gets nothing.
-const HOSTS = ['greenhouse.io', 'lever.co', 'ashbyhq.com', 'myworkdayjobs.com'];
+const HOSTS = ['greenhouse.io', 'lever.co', 'ashbyhq.com', 'myworkdayjobs.com', 'oraclecloud.com', 'smartrecruiters.com', 'eightfold.ai'];
 const hostOf = (u) => { try { const x = new URL(u); return x.protocol === 'https:' ? x.host : ''; } catch { return ''; } };
 const allowed = (app) => ({ exact: [...new Set([app.url, app.applyUrl, app.okUrl].map(hostOf).filter(Boolean))], under: HOSTS });
 const mayFill = (host, a) => a.exact.includes(host) || a.under.some((h) => host.endsWith(`.${h}`));

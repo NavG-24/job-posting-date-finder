@@ -32,7 +32,7 @@ It leaves these for you: gender, race, veteran and disability questions, consent
 
 Your resume, details and answers stay in your browser. They go to a company's site only when a draft is filled in there.
 
-There are no job boards or aggregators involved: jobs are read from, and applications go through, each company's own careers pages. That covers careers pages running on Workday, Greenhouse, Lever and Ashby. For any other site, open the application form yourself, click the icon and choose **Fill this application**.
+There are no job boards or aggregators involved: jobs are read from, and applications go through, each company's own careers pages. That covers Amazon, Apple, Google and Microsoft, and careers pages running on Workday, Greenhouse, Lever, Ashby, Oracle, SmartRecruiters, Eightfold and iCIMS. For any other site, open the application form yourself, click the icon and choose **Fill this application**.
 
 **Privacy and safety**
 
@@ -40,7 +40,7 @@ There are no job boards or aggregators involved: jobs are read from, and applica
 - Details are filled in only on the job's own site and the hiring systems listed above. Other frames on the page get nothing, and if a draft tab moves to a different site, it waits for you to press **Fill this page**.
 - Web pages can't press **Approve and submit** or read your saved details.
 
-PDF reading uses [PDF.js](https://github.com/mozilla/pdf.js) (Apache 2.0).
+PDF reading uses [PDF.js](https://github.com/mozilla/pdf.js) (Apache 2.0). Fonts are Londrina Solid, Nunito Sans and Gaegu (Open Font License).
 
 ## Where it looks for dates
 
@@ -52,7 +52,7 @@ The date check runs only when you click it. Nothing is collected.
 
 ## Tests
 
-`node --test test/unit.test.js test/match.test.js` checks the date and matching logic. `test/apply.e2e.js` drafts and submits applications on sample forms. `node test/e2e.js` runs the extension in Chromium and needs Playwright.
+`node --test test/unit.test.js test/match.test.js test/sites.test.js` checks the date and matching logic. `test/apply.e2e.js` drafts and submits applications on sample forms. `node test/e2e.js` runs the extension in Chromium and needs Playwright.
 
 ## Author
 

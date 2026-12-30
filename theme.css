@@ -1,0 +1,17 @@
+/* Shared look: paper, green ink, and one pink highlighter */
+@font-face { font-family: "Londrina Solid"; font-weight: 400; src: url(fonts/londrina-400.woff2); }
+@font-face { font-family: "Londrina Solid"; font-weight: 900; src: url(fonts/londrina-900.woff2); }
+@font-face { font-family: "Nunito Sans"; font-weight: 200 1000; src: url(fonts/nunito-sans.woff2); }
+@font-face { font-family: "Gaegu"; font-weight: 700; src: url(fonts/gaegu-700.woff2); }
+:root {
+  color-scheme: light dark;
+  --band:#124430; --bandink:#eaf6ee; --bandquiet:#a9d3bb;
+  --bg:#e9f3eb; --dot:#c9dfcf; --card:#fdfefb; --ink:#12291e; --quiet:#4b6356; --line:#b9d2c1;
+  --btn:#19704a; --onbtn:#fff; --soft:#d3eadb; --pop:#ff5c86; --onpop:#2b0511; --marker:#ffb3c7; --popink:#b3134a; --warn:#ffe3ea; --warnink:#6d0c2d;
+  --head:"Londrina Solid", Impact, sans-serif; --body:"Nunito Sans", system-ui, sans-serif; --hand:"Gaegu", "Comic Sans MS", cursive;
+}
+@media (prefers-color-scheme: dark) { :root {
+  --band:#0c2e20; --bg:#0f1b15; --dot:#20342a; --card:#17271f; --ink:#e9f4ec; --quiet:#a5bfb0; --line:#35503f;
+  --btn:#7fd6a9; --onbtn:#0a2015; --soft:#1f3a2c; --pop:#ff7a9c; --marker:#8c2a48; --popink:#ff9db6; --warn:#47182a; --warnink:#ffd0dc;
+} }
+.icon { width: 1.15em; height: 1.15em; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; flex: none; vertical-align: -.2em; }

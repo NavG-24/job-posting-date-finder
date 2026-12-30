@@ -1,5 +1,6 @@
 const test = require('node:test'), assert = require('node:assert');
 require('../match.js');
+require('../sites.js');
 const M = globalThis.JobMatch, now = Date.UTC(2026, 11, 29), DAY = 864e5;
 const RESUME = `Sam Rivera
 Springfield, IL | (555) 010-0199 | US Citizen | github.com/sam-example | www.linkedin.com/in/sam-example | sam@example.com
@@ -36,6 +37,7 @@ test('experience and level', () => {
   assert.equal(M.yearsAsked('2-4 years of professional experience'), 2);
   assert.equal(M.yearsAsked('Experience: 5+ years'), 5);
   assert.equal(M.yearsAsked('We are 20 years old'), null);
+  assert.equal(M.yearsAsked('Must have three years of experience'), 3);
   assert.equal(M.yearsAsked('1+ years with C\n3+ years designing boards'), 3);
   assert.equal(M.yearsAsked('BS with 4+ years of experience, or MS with 2 years of experience'), 2);
   assert.equal(M.yearsAsked('1+ years of experience\nPreferred qualifications\n5+ years in fintech'), 1);
@@ -67,9 +69,11 @@ test('Workday lists', () => {
   assert.ok(M.inUS('US CA Santa Clara') && M.inUS('US, CA, Santa Clara') && !M.inUS('Israel, Yokneam'));
   assert.equal(y.posted, now - 30 * DAY);
   assert.equal(M.daysAgo('whenever', now), 0);
+  assert.equal(M.boardFrom('https://acme.wd1.myworkdayjobs.com/en-us/external/job/x').site, 'external', 'a language in the address is not the site name');
+  assert.equal(M.boardFrom('https://acme.myworkdayjobs.com/careers').org, 'acme');
 });
 test('built-in companies all point at a careers page the search can read', () => {
-  for (const [name, link] of require('../companies.json')) assert.ok(name && M.boardFrom(link), name);
+  for (const [name, link] of require('../companies.json')) assert.ok(name && (M.boardFrom(link) || globalThis.JobSites.siteFrom(link)), name);
 });
 test('new-graduate openings rank above ones asking for experience', () => {
   const at = (description) => M.score(job({ description }), me(), now).score;

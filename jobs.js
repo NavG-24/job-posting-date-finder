@@ -1,5 +1,7 @@
 const $ = (id) => document.getElementById(id), M = globalThis.JobMatch;
 const el = (tag, props = {}, ...kids) => { const n = Object.assign(document.createElement(tag), props); n.append(...kids.flat().filter((k) => k != null && k !== false && k !== '')); return n; };
+const icon = globalThis.jobIcon, FIELD_ICONS = ['software', 'embedded', 'hardware', 'ml', 'data', 'product', 'quant'];
+const patch = (field) => el('div', { className: 'patch' }, icon(FIELD_ICONS.includes(field) ? field : 'briefcase'));
 const store = chrome.storage.local;
 const day = (t) => new Date(t).toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: new Date(t).getFullYear() === new Date().getFullYear() ? undefined : 'numeric' });
 const ago = (t) => { const n = Math.max(0, Math.floor((Date.now() - t) / 864e5)); return n === 0 ? 'today' : n === 1 ? 'yesterday' : `${n} days ago`; };
@@ -17,13 +19,16 @@ function profile() {
 // ---- Matches ----
 const getJson = async (url) => { const r = await fetch(url, { credentials: 'omit', cache: 'no-cache', signal: AbortSignal.timeout(60000) }); if (!r.ok) throw new Error(r.status); return r.json(); };
 const post = async (url, body) => { const r = await fetch(url, { method: 'POST', credentials: 'omit', headers: { 'content-type': 'application/json', accept: 'application/json' }, body: JSON.stringify(body), signal: AbortSignal.timeout(20000) }); if (!r.ok) throw new Error(r.status); return r.json(); };
+const web = { json: getJson, text: async (url) => { const r = await fetch(url, { credentials: 'omit', signal: AbortSignal.timeout(30000) }); if (!r.ok) throw new Error(r.status); return r.text(); } };
+const siteOf = (link) => M.boardFrom(link) || JobSites.siteFrom(link);
 const pool = (n, items, fn) => { const q = [...items]; return Promise.all(Array.from({ length: n }, async () => { while (q.length) await fn(q.shift()); })); };
 function companies() {
-  const own = String(S.prefs.companies || '').split('\n').map((l) => l.trim()).filter(Boolean).map((l) => ({ link: l, own: true, ...M.boardFrom(l) }));
-  return [...own, ...COMPANIES.filter(([name]) => !S.prefs.skip.includes(name)).map(([name, link]) => ({ link, name, ...M.boardFrom(link) }))];
+  const own = String(S.prefs.companies || '').split('\n').map((l) => l.trim()).filter(Boolean).map((l) => ({ link: l, own: true, ...siteOf(l) }));
+  return [...own, ...COMPANIES.filter(([name]) => !S.prefs.skip.includes(name)).map(([name, link]) => ({ link, ...siteOf(link), name }))];
 }
 async function openings(c) {
   const fresh = (j) => Date.now() - (j.posted || j.created || 0) < (S.prefs.maxDays + 1) * 864e5;
+  if (c.sys) return JobSites.list(c, web, S.prefs.maxDays);
   if (c.ats !== 'workday') return M.fromBoard(c, await getJson(M.boardUrl(c, true))).filter(fresh);
   const out = []; // newest first, so stop at the first page with nothing recent
   for (let offset = 0; offset < 400; offset += 20) {
@@ -39,15 +44,17 @@ async function search() {
   problems = []; raw = []; picked.clear();
   const todo = companies(); let n = 0;
   await pool(12, todo, async (c) => {
-    try { if (!c.ats) throw 0; raw.push(...await openings(c)); } catch { problems.push(c.name || c.link); }
+    const run = async () => { if (!c.ats && !c.sys) throw 0; raw.push(...await openings(c)); };
+    try { await run().catch(async () => { await new Promise((r) => setTimeout(r, 2000)); await run(); }); } catch { problems.push(c.name || c.link); }
     $('summary').textContent = `Checking company sites: ${++n} of ${todo.length}…`;
   });
-  raw = raw.filter((j) => /^https:\/\//.test(j.url || ''));
+  raw = [...new Map(raw.filter((j) => /^https:\/\//.test(j.url || '')).map((j) => [M.key(j), j])).values()];
   shown = 30; rerank();
   // Read the full posting for the best matches, then sort again
-  const byKey = new Map(raw.map((j) => [M.key(j), j])), read = ranked.filter((j) => !j.description && j.api).slice(0, 300); let r = 0;
+  const byKey = new Map(raw.map((j) => [M.key(j), j])), unread = ranked.filter((j) => !j.description && j.api), slow = (j) => j.sys === 'eightfold';
+  const read = [...unread.filter(slow).slice(0, 15), ...unread.filter((j) => !slow(j)).slice(0, 300)]; let r = 0;
   await pool(8, read, async (j) => {
-    try { Object.assign(byKey.get(j.id) || {}, M.detail(await getJson(j.api))); } catch { /* the title and place still stand */ }
+    try { Object.assign(byKey.get(j.id) || {}, j.sys ? await JobSites.detail(j, web) : M.detail(await getJson(j.api))); } catch { /* the title and place still stand */ }
     $('summary').textContent = `Reading job descriptions: ${++r} of ${read.length}…`;
   });
   rerank();
@@ -60,11 +67,11 @@ function rerank() {
 }
 const fit = (n) => n >= 70 ? 'Strong match' : n >= 50 ? 'Good match' : 'Possible match';
 function renderMatches() {
-  $('search').textContent = raw.length ? 'Refresh' : 'Find jobs';
+  $('search').lastElementChild.textContent = raw.length ? 'Refresh' : 'Find jobs';
   $('summary').title = problems.join(', ');
   $('summary').textContent = !resumeNow() ? 'Add a resume first, and this page will rank jobs against it.'
     : !raw.length && !problems.length ? 'Press Find jobs to search.'
-      : `${ranked.length} ${ranked.length === 1 ? 'job fits' : 'jobs fit'} your resume and limits.${problems.length ? ` Couldn’t reach ${problems.length > 4 ? `${problems.length} company sites` : problems.join(', ')}.` : ''}`;
+      : `${ranked.length} ${ranked.length === 1 ? 'job fits' : 'jobs fit'} your resume and limits.${problems.length ? ` No answer today from ${problems.length > 4 ? `${problems.length} company sites` : problems.join(', ')}.` : ''}`;
   $('list').replaceChildren(...ranked.slice(0, shown).map((j) => {
     const box = el('input', { type: 'checkbox', checked: picked.has(j.id), ariaLabel: `Select ${j.title} at ${j.company}` });
     box.onchange = () => { box.checked ? picked.add(j.id) : picked.delete(j.id); renderBatch(); };
@@ -72,10 +79,11 @@ function renderMatches() {
     const places = j.match.locations, prep = el('button', { className: 'alt', textContent: 'Prepare application' }), hide = el('button', { className: 'plain', textContent: 'Hide' });
     prep.onclick = () => prepare([j]);
     hide.onclick = async () => { S.hidden[j.id] = 1; await store.set({ hidden: S.hidden }); picked.delete(j.id); rerank(); };
-    return el('li', {}, box, el('div', {}, el('h3', {}, el('a', { href: j.url, target: '_blank', rel: 'noreferrer', textContent: j.title })),
-      el('p', { className: 'meta', textContent: [j.company, places.slice(0, 3).join('; ') + (places.length > 3 ? ` and ${places.length - 3} more` : '')].filter(Boolean).join(' · ') }),
+    const where = places.slice(0, 3).join('; ') + (places.length > 3 ? ` and ${places.length - 3} more` : ''), n = j.match.score;
+    return el('li', {}, box, patch(j.match.field), el('div', {}, el('h3', {}, el('a', { href: j.url, target: '_blank', rel: 'noreferrer', textContent: j.title })),
+      el('p', { className: 'meta' }, el('span', {}, icon('building'), j.company), where && el('span', {}, icon('pin'), where), when && el('span', {}, icon('clock'), when)),
       el('p', { className: 'why', textContent: [...j.match.reasons, j.match.shared.length && `Uses your ${j.match.shared.slice(0, 6).join(', ')}`, j.match.missing.length && `also wants ${j.match.missing.slice(0, 4).join(', ')}`].filter(Boolean).join(' · ') })),
-    el('div', { className: 'side' }, el('p', { className: 'fit', textContent: fit(j.match.score) }), el('p', { className: 'quiet', textContent: when }), el('div', { className: 'actions' }, prep, hide)));
+    el('div', { className: 'side' }, el('span', { className: `stamp ${n >= 70 ? 'strong' : n >= 50 ? 'good' : ''}`, textContent: fit(n) }), el('div', { className: 'actions' }, hide, prep)));
   }));
   $('more').hidden = ranked.length <= shown;
   renderBatch();
@@ -89,7 +97,7 @@ async function prepare(jobs) {
   if (!(await chrome.permissions.request({ origins }).catch(() => false))) return;
   const me = profile(), apps = (await store.get('apps')).apps || {};
   me.strongest = me.skills.slice(0, 5);
-  for (const j of jobs) apps[j.id] = { id: j.id, title: j.title, company: j.company, url: j.url, applyUrl: M.applyUrl(j.url), locations: j.match.locations, resumeId: S.activeResume, letter: M.letter(j, me), status: 'draft', created: Date.now(), date: j.posted ? { kind: 'posted', time: j.posted } : null };
+  for (const j of jobs) apps[j.id] = { id: j.id, title: j.title, company: j.company, url: j.url, applyUrl: M.applyUrl(j.url), field: j.match.field, locations: j.match.locations, resumeId: S.activeResume, letter: M.letter(j, me), status: 'draft', created: Date.now(), date: j.posted ? { kind: 'posted', time: j.posted } : null };
   await store.set({ apps });
   S.apps = apps; picked.clear(); rerank(); go('apps');
   for (const j of jobs) await chrome.runtime.sendMessage({ type: 'open', appId: j.id });
@@ -101,7 +109,7 @@ function renderApps() {
   if ($('queue').contains(document.activeElement) && document.activeElement.tagName === 'TEXTAREA') return; // don't redraw while typing
   const save = async (id, p) => { const apps = (await store.get('apps')).apps || {}; if (p) Object.assign(apps[id], p); else delete apps[id]; await store.set({ apps }); };
   const card = (a) => {
-    const open = el('button', { className: a.status === 'submitted' ? 'alt' : 'go', textContent: a.status === 'review' ? 'Review and approve' : a.status === 'submitted' ? 'Open page' : a.status === 'sent' ? 'Check the page' : 'Fill in the form' });
+    const open = el('button', { className: a.status === 'submitted' ? 'alt' : a.status === 'review' ? 'go pop' : 'go', textContent: a.status === 'review' ? 'Review and approve' : a.status === 'submitted' ? 'Open page' : a.status === 'sent' ? 'Check the page' : 'Fill in the form' });
     open.onclick = async () => {
       if (a.status === 'submitted' && !a.tabId) return void window.open(a.url, '_blank', 'noreferrer');
       if (!(await chrome.permissions.request({ origins: [`${new URL(a.applyUrl).origin}/*`] }).catch(() => false))) return;
@@ -114,16 +122,17 @@ function renderApps() {
     letter.onchange = () => save(a.id, { letter: letter.value });
     const which = el('select', { ariaLabel: 'Resume to send' }, ...S.resumes.map((r) => el('option', { value: r.id, textContent: r.name, selected: r.id === a.resumeId })));
     which.onchange = () => save(a.id, { resumeId: which.value });
-    return el('div', { className: 'card' }, el('h3', { textContent: a.title }), el('p', { className: 'meta', textContent: [a.company, (a.locations || []).slice(0, 2).join('; ')].filter(Boolean).join(' · ') }),
-      el('p', { className: 'quiet', textContent: a.status === 'submitted' ? `Submitted ${day(a.submittedAt)}` : a.status === 'review' ? (a.error || (!a.fields ? 'Open it to reach the form. The site may ask you to sign in or press Apply first.' : `${a.filled} ${a.filled === 1 ? 'answer' : 'answers'} filled in${m.length ? `, ${m.length} left for you` : '. Ready for your approval'}`)) : STATUS[a.status] }),
+    const where = (a.locations || []).slice(0, 2).join('; ');
+    return el('div', { className: 'card' }, patch(a.field), el('div', {}, el('h3', { textContent: a.title }), el('p', { className: 'meta' }, el('span', {}, icon('building'), a.company), where && el('span', {}, icon('pin'), where)),
+      el('p', { className: 'hand state', textContent: a.status === 'submitted' ? `Submitted ${day(a.submittedAt)}` : a.status === 'review' ? (a.error || (!a.fields ? 'Open it to reach the form. The site may ask you to sign in or press Apply first.' : `${a.filled} ${a.filled === 1 ? 'answer' : 'answers'} filled in${m.length ? `, ${m.length} left for you` : '. Ready for your approval'}`)) : STATUS[a.status] }),
       a.warning && unsent && el('p', { className: 'warn', textContent: a.warning }),
       a.status === 'review' && m.length ? el('ul', { className: 'needs' }, ...m.slice(0, 8).map((t) => el('li', { textContent: t }))) : '',
       unsent && el('details', {}, el('summary', { textContent: 'Resume and cover letter' }), el('p', { className: 'pickResume' }, 'Resume: ', which), letter, el('p', { className: 'quiet', textContent: 'The letter is used only if the form has a box for one. If the form is already open, change it there.' })),
-      el('div', { className: 'actions' }, open, drop));
+      el('div', { className: 'actions' }, open, drop)));
   };
-  const group = (title, items) => items.length ? [el('h2', { textContent: title }), ...items.map(card)] : [];
+  const group = (title, items) => items.length ? [el('h2', {}, icon(title === 'Submitted' ? 'check' : 'calendar'), title), ...items.map(card)] : [];
   $('queue').replaceChildren(...(all.length ? [...group('Waiting for you', all.filter((a) => a.status !== 'submitted')), ...group('Submitted', all.filter((a) => a.status === 'submitted'))]
-    : [el('p', { className: 'quiet', textContent: 'No applications yet. Prepare one from Matches, or open any job’s application form and click the extension’s icon.' })]));
+    : [el('div', { className: 'card empty' }, el('div', {}, icon('plane'), el('p', { textContent: 'No applications yet. Prepare one from Matches, or open any job’s application form and click the extension’s icon.' })))]));
 }
 
 // ---- Resume and details ----
@@ -142,7 +151,7 @@ function renderMe() {
     return el('label', {}, label, n);
   }));
   const skills = profile().skills;
-  $('skillsCard').hidden = !skills.length; $('skills').textContent = skills.join(', ');
+  $('skillsCard').hidden = !skills.length; $('skills').replaceChildren(...skills.map((x) => el('span', { textContent: x })));
   const keys = Object.keys(S.answers).sort();
   $('answers').replaceChildren(...(keys.length ? keys.map((k) => { const x = el('button', { className: 'plain', textContent: 'Forget' }); x.onclick = async () => { delete S.answers[k]; await store.set({ answers: S.answers }); renderMe(); }; return el('li', {}, el('span', {}, `${k}: `, el('strong', { textContent: S.answers[k] })), x); }) : [el('li', { className: 'quiet', textContent: 'None yet.' })]));
 }
@@ -172,13 +181,14 @@ function go(tab) {
   for (const s of document.querySelectorAll('main > section')) s.hidden = s.id !== tab;
   for (const b of document.querySelectorAll('nav button')) b.toggleAttribute('aria-current', b.dataset.tab === tab);
   history.replaceState(null, '', `#${tab}`);
+  scrollTo(0, 0);
 }
 (async () => {
   COMPANIES = await (await fetch('companies.json')).json();
   const got = await store.get(['me', 'prefs', 'resumes', 'activeResume', 'apps', 'answers', 'hidden', 'fromResume', 'lastSearch']);
   S = { me: {}, resumes: [], apps: {}, answers: {}, hidden: {}, fromResume: {}, ...got, prefs: { ...DEFAULTS, ...got.prefs } };
   const f = $('prefs');
-  $('fields').replaceChildren(...M.FIELDS.map((x) => el('label', {}, el('input', { type: 'checkbox', name: 'fields', value: x.id, checked: S.prefs.fields.includes(x.id) }), x.label)));
+  $('fields').replaceChildren(...M.FIELDS.map((x) => el('label', {}, el('input', { type: 'checkbox', name: 'fields', value: x.id, checked: S.prefs.fields.includes(x.id) }), icon(x.id), x.label)));
   for (const n of f.elements) if (n.name && !/^(?:fields|company)$/.test(n.name)) n.type === 'checkbox' ? n.checked = S.prefs[n.name] : n.value = S.prefs[n.name];
   // Which built-in companies to check
   const names = [...new Set(COMPANIES.map((c) => c[0]))].sort((a, b) => a.localeCompare(b));

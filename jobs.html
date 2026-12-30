@@ -5,20 +5,22 @@
 <meta name="viewport" content="width=device-width">
 <title>Job matches and applications</title>
 <link rel="icon" href="icon48.png">
+<link rel="stylesheet" href="theme.css">
 <link rel="stylesheet" href="jobs.css">
 </head>
 <body>
-<header>
+<header><div>
+  <div class="brand"><i data-icon="briefcase"></i>The job hunt</div>
   <nav aria-label="Sections">
-    <button data-tab="matches">Matches</button>
-    <button data-tab="apps">Applications <span id="waiting" hidden></span></button>
-    <button data-tab="me">Resume and details</button>
+    <button data-tab="matches"><i data-icon="search"></i>Matches</button>
+    <button data-tab="apps"><i data-icon="plane"></i>Applications <span id="waiting" hidden></span></button>
+    <button data-tab="me"><i data-icon="resume"></i>Resume</button>
   </nav>
-</header>
+</div></header>
 <main>
   <section id="matches" hidden>
-    <div class="top"><div><h1>Matches</h1><p id="summary" class="quiet" aria-live="polite"></p></div>
-      <button id="search" class="go">Find jobs</button></div>
+    <div class="top"><div><h1><span>Matches</span></h1><p id="summary" class="hand" aria-live="polite"></p></div>
+      <button id="search" class="go pop"><i data-icon="search"></i><span>Find jobs</span></button></div>
     <form id="prefs" class="filters">
       <fieldset><legend>Roles</legend><div id="fields" class="checks"></div></fieldset>
       <fieldset><legend>Limits</legend><div class="checks">
@@ -33,31 +35,33 @@
         <label>Extra words to look for in titles <input name="keywords" placeholder="compiler, robotics"></label>
       </div></details>
       <details><summary id="companyCount">Companies searched</summary>
-        <label class="own">Add companies <textarea name="companies" rows="3" placeholder="https://company.wd1.myworkdayjobs.com/Careers"></textarea><small>One careers link per line. Works for careers pages on Workday, Greenhouse, Lever and Ashby.</small></label>
+        <label class="own">Add companies <textarea name="companies" rows="3" placeholder="https://company.wd1.myworkdayjobs.com/Careers"></textarea><small>One careers link per line. Works for careers pages on Workday, Greenhouse, Lever, Ashby, Oracle, SmartRecruiters and Eightfold.</small></label>
         <input id="companyFind" type="search" placeholder="Find a company" aria-label="Find a company"><div id="companyList"></div>
       </details>
     </form>
-    <div id="batch" class="batch" hidden><span></span><button class="go">Prepare applications</button></div>
+    <div id="batch" class="batch" hidden><span></span><button class="go pop"><i data-icon="plane"></i>Prepare applications</button></div>
     <ul id="list"></ul>
     <button id="more" class="alt" hidden>Show more</button>
     <p class="quiet credit">Every job comes from the company’s own careers page, and applications go through that page.</p>
   </section>
   <section id="apps" hidden>
-    <div class="top"><div><h1>Applications</h1><p class="quiet">Nothing is sent until you open a draft and press Approve and submit.</p></div></div>
+    <div class="top"><div><h1><span>Applications</span></h1><p class="hand">Nothing is sent until you open a draft and press Approve and submit.</p></div></div>
     <div id="queue"></div>
   </section>
   <section id="me" hidden>
-    <div class="top"><div><h1>Resume and details</h1><p class="quiet">Kept in this browser only. Sites see your details when a draft is filled in on their page.</p></div></div>
-    <div class="card"><h2>Resumes</h2><ul id="resumes"></ul>
-      <label class="drop" id="drop"><input type="file" id="file" accept=".pdf,.docx,.txt"><strong>Add a resume</strong><span class="quiet">PDF, Word (.docx) or text. Drop it here or click to choose.</span></label>
+    <div class="top"><div><h1><span>Resume and details</span></h1><p class="hand">Kept in this browser only. Sites see your details when a draft is filled in on their page.</p></div></div>
+    <div class="card"><h2><i data-icon="resume"></i>Resumes</h2><ul id="resumes"></ul>
+      <label class="drop" id="drop"><input type="file" id="file" accept=".pdf,.docx,.txt"><i data-icon="upload"></i><strong>Add a resume</strong><span class="quiet">PDF, Word (.docx) or text. Drop it here or click to choose.</span></label>
       <p id="fileMsg" aria-live="polite"></p></div>
-    <form id="details" class="card"><h2>Details for application forms</h2><p class="quiet">Read from your resume. Check them once; saved as you type.</p><div class="grid"></div></form>
-    <div class="card" id="skillsCard"><h2>Skills used for matching</h2><p id="skills"></p></div>
-    <div class="card"><h2>Saved answers</h2><p class="quiet">Short answers you gave on earlier forms, reused when the same question comes up.</p><ul id="answers"></ul></div>
+    <form id="details" class="card"><h2><i data-icon="person"></i>Details for application forms</h2><p class="quiet">Read from your resume. Check them once; saved as you type.</p><div class="grid"></div></form>
+    <div class="card" id="skillsCard"><h2><i data-icon="tools"></i>Skills used for matching</h2><div id="skills"></div></div>
+    <div class="card"><h2><i data-icon="chat"></i>Saved answers</h2><p class="quiet">Short answers you gave on earlier forms, reused when the same question comes up.</p><ul id="answers"></ul></div>
   </section>
 </main>
+<script src="icons.js"></script>
 <script src="finder.js"></script>
 <script src="match.js"></script>
+<script src="sites.js"></script>
 <script src="resume.js"></script>
 <script src="jobs.js"></script>
 </body>

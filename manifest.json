@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "Job Posting Date Finder",
-  "version": "2.0.1",
+  "version": "2.1.0",
   "description": "Shows when a job was really posted, finds jobs that fit your resume, and drafts applications that wait for your approval.",
   "permissions": [
     "activeTab",
@@ -10,12 +10,33 @@
     "unlimitedStorage"
   ],
   "host_permissions": [
-    "https://api.smartrecruiters.com/*",
     "https://apply.workable.com/*",
     "https://*.greenhouse.io/*",
     "https://*.lever.co/*",
     "https://*.ashbyhq.com/*",
-    "https://*.myworkdayjobs.com/*"
+    "https://*.myworkdayjobs.com/*",
+    "https://*.oraclecloud.com/*",
+    "https://*.eightfold.ai/*",
+    "https://*.smartrecruiters.com/*",
+    "https://*.amazon.jobs/*",
+    "https://jobs.apple.com/*",
+    "https://apply.careers.microsoft.com/*",
+    "https://*.jibeapply.com/*",
+    "https://www.google.com/*",
+    "https://careers.amd.com/*",
+    "https://careers.garmin.com/*",
+    "https://jobs.keysight.com/*",
+    "https://careers.jhuapl.edu/*",
+    "https://careers.rivian.com/*",
+    "https://careers.docusign.com/*",
+    "https://careers.pnnl.gov/*",
+    "https://careers.viasat.com/*",
+    "https://careers.noblis.org/*",
+    "https://careers.na.panasonic.com/*",
+    "https://careers.arcfield.com/*",
+    "https://careers.gov2x.com/*",
+    "https://careers.lutron.com/*",
+    "https://careers.spiritaero.com/*"
   ],
   "optional_host_permissions": [
     "https://*/*"

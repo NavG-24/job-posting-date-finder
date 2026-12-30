@@ -24,8 +24,8 @@ await p.setInputFiles('#file',{name:'My Resume.pdf',mimeType:'application/pdf',b
 await p.waitForFunction(()=>/now used/.test(document.querySelector('#fileMsg').textContent),null,{timeout:20000});
 await p.screenshot({path:'/tmp/u1.png',fullPage:true});
 await p.click('[data-tab=matches]');await p.click('#search');await p.waitForFunction(()=>!document.querySelector('#search').disabled&&document.querySelectorAll('#list li').length);
-const names=await p.$$eval('#list .meta',x=>x.map(y=>y.textContent));console.log(names);
-assert.equal(names.length,4);assert(names.some(n=>/^Wd · US, TX, Austin/.test(n)));assert.match(await p.textContent('#summary'),/reach Broken/);
+const names=await p.$$eval('#list .meta',x=>x.map(y=>[...y.children].map(z=>z.textContent).join(' · ')));console.log(names);
+assert.equal(names.length,4);assert(names.some(n=>/^Wd · US, TX, Austin/.test(n)));assert.match(await p.textContent('#summary'),/from Broken/);
 for(const l of await p.$$('#list li'))if(!/FPGA/.test(await l.textContent()))await (await l.$('input')).check();
 await p.screenshot({path:'/tmp/u2.png',fullPage:true});
 await p.click('#batch button');
@@ -55,5 +55,5 @@ await clickBar(o,'Fill this page');await o.waitForTimeout(5000);assert.equal((aw
 // Pages can't read saved details through the extension's own scripts
 const peek=await w.evaluate(async()=>{const t=(await chrome.tabs.query({})).find(x=>(x.url||'').includes('elsewhere'));return (await chrome.scripting.executeScript({target:{tabId:t.id},func:async()=>{try{return Object.keys(await chrome.storage.local.get()).length}catch{return 'blocked'}}}))[0].result});assert.equal(peek,'blocked');console.log('security checks passed');
 await p.bringToFront();await p.waitForTimeout(300);await p.screenshot({path:'/tmp/u6.png',fullPage:true});
-await p.emulateMedia({colorScheme:'dark'});await p.setViewportSize({width:420,height:850});await p.click('[data-tab=matches]');await p.screenshot({path:'/tmp/u7.png'});
+await p.emulateMedia({colorScheme:'dark'});await p.setViewportSize({width:420,height:850});await p.click('[data-tab=matches]');await p.screenshot({path:'/tmp/u7.png'});await p.setViewportSize({width:1100,height:850});await p.screenshot({path:'/tmp/u8.png'});
 await c.close();site.close();console.log('errors',errs);process.exit(0);})().catch(e=>{console.error(e);process.exit(1)});
